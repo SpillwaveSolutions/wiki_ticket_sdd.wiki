@@ -3,8 +3,8 @@
 WikiTicket SDD (pronounced "wicked ticket") is a local-first, git-native work
 tracking layer for teams doing AI-assisted development. This guide covers the
 concepts and day-to-day workflows. See also the
-[CLI Reference](CLI-Reference) for every command and flag, and the
-[Plugin Guide](Plugin-Guide) for installing the Claude Code plugin.
+[CLI Reference](cli-reference.md) for every command and flag, and the
+[Plugin Guide](plugin-guide.md) for installing the Claude Code plugin.
 
 ## What it is, and why
 
@@ -74,7 +74,7 @@ $ bin/worklog show $A
 
 The one thing that would break this — a missing trailing newline fusing two
 events into one corrupt line — is enforced away by the CLI's writer and by
-the git hooks (see [CLI Reference](CLI-Reference)).
+the git hooks (see [CLI Reference](cli-reference.md)).
 
 ## The work taxonomy
 
@@ -275,9 +275,9 @@ wiki.
 
 ```yaml
 ticketing:
-  system: github               # jira | ado | github | none
+  system: github               # github | gitlab | jira | ado | linear | codecatalyst | other | none
 wiki:
-  system: github-wiki          # confluence | github-wiki | ado-wiki | none
+  system: github-wiki          # github-wiki | gitlab-wiki | ado-wiki | confluence | other | none
 ```
 
 The core never branches on these names. Publishing and syncing are done by
@@ -322,9 +322,9 @@ creates exactly one item and marks the suggestion consumed.
 
 ## Where to next
 
-- [CLI Reference](CLI-Reference) — every `worklog` subcommand, the git
+- [CLI Reference](cli-reference.md) — every `worklog` subcommand, the git
   hooks, and the invariants.
-- [Plugin Guide](Plugin-Guide) — installing the Claude Code plugin,
+- [Plugin Guide](plugin-guide.md) — installing the Claude Code plugin,
   `/worklog:init`, the skills and hooks.
 - `docs/worklog-spec.md` — the full specification, if you want the why
   behind every design decision.
