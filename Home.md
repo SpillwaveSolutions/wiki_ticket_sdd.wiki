@@ -24,6 +24,7 @@ work is fishbowled, not hidden.
 
 ## Plans
 
+- [[Plan-design-docs-release-sync]]
 - [[Plan-grok-compat-and-mermaid-viz]]
 - [[Plan-work-taxonomy]]
 - [[Plan-typed-adapter-contract]]
