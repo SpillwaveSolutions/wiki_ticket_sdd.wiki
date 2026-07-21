@@ -1,8 +1,8 @@
 ---
-generated_at: 2026-07-21T01:00:00Z
-git_hash: ee38438fec2f855836e65c9a95979c321efcc3d2
+generated_at: 2026-07-21T15:03:44Z
+git_hash: 04cf8e8111bd0be37f7048f72474baf75e836635
 branch: main
-tag: v0.12.0
+tag: v0.12.1
 roadmap: docs/roadmap.md
 ---
 
@@ -217,7 +217,7 @@ two PRs that each carried a fresh roadmap lands a stale one on main.
 ### 2.5 Ticket sync: the dispatcher owns everything
 
 `worklog sync` runs `sync_dispatch.main()` in-process (`cmd_sync()`, lines
-703–716). Order inside `Dispatcher.sync()` (lines 452–465): capabilities gate,
+703–716). Order inside `Dispatcher.sync()` (lines 464–477): capabilities gate,
 push, pull, save state, report.
 
 **The gate runs first, every run** (lines 198–209): adapter `capabilities`
@@ -231,12 +231,18 @@ output is parsed, validated against the embedded schema mirror
 ```
 — `bin/sync_dispatch.py — capabilities(), lines 207–208`
 
-**Push scope** (`push_items()`, lines 295–369): open ∪ hash-dirty ∪ `--keys`.
+**Push scope** (`push_items()`, lines 295–381): open ∪ hash-dirty ∪ `--keys`.
 The canonical hash is computed over the *outbound* shape — after type
 degradation — so "the degraded echo coming back on pull still suppresses"
 (`outbound()` docstring, lines 214–217). A closed item that never went remote is
 inert (lines 310–314: "pushing it would file tickets for long-dead work");
-orphans and titleless items are drift, never pushes (lines 299–304). On a
+orphans and titleless items are drift, never pushes (lines 299–304). A closing
+item whose hash is dirty pushes an `update` with the final item shape *before*
+the `close` verb (lines 332–343, new in v0.12.1): adapter `close` is
+key+resolution only, so a reclassify-then-close used to leave stale remote
+taxonomy labels that the next pull re-ingested over the local edit (worklog
+01KY129S, GitHub #76) — "Push the final shape first; the close echo then
+hash-suppresses" (comment, lines 333–337). On a
 successful create, external identity enters the log the only way it can:
 
 ```python
@@ -245,14 +251,14 @@ successful create, external identity enters the log the only way it can:
                 ...
                 self.worklog(*link)
 ```
-— `bin/sync_dispatch.py — push_items(), lines 359–365`
+— `bin/sync_dispatch.py — push_items(), lines 371–377`
 
 — a subprocess back into `bin/worklog`, preserving invariant 15.4 (nothing but
 `worklog` writes the log).
 
-**Pull** (`pull()`, lines 373–448): NDJSON lines from the adapter; echo
+**Pull** (`pull()`, lines 385–460): NDJSON lines from the adapter; echo
 suppression by comparing `canonical_hash(line)` to `last_pushed_hash` (lines
-414–415); a field-diff against the outbound shape decides remote-only vs
+426–427); a field-diff against the outbound shape decides remote-only vs
 both-sides-changed; remote-only becomes `worklog ingest` with the remote's
 revision timestamp:
 
@@ -261,7 +267,7 @@ revision timestamp:
                        "--key", str(ext.get("key")), "--rev", rev or "",
                        "--rev-ts-ms", str(rev_to_ms(rev))]
 ```
-— `bin/sync_dispatch.py — pull(), lines 440–442`
+— `bin/sync_dispatch.py — pull(), lines 452–454`
 
 `cmd_ingest` then mints the deterministic event ID:
 
@@ -276,7 +282,7 @@ def deterministic(system: str, key: str, rev: str, rev_timestamp_ms: int) -> str
 Same remote change → same ULID on every machine, forever — so two clones polling
 the same tracker append byte-identical lines and the fold's dedupe collapses
 them. Both-sides-changed records a `conflict` event per field and never
-overwrites (lines 430–438, "record, never overwrite under the default report
+overwrites (lines 442–450, "record, never overwrite under the default report
 policy" — and since v0.12.0 `report` is the *only* policy; see §6). The
 field-diff runs over `INGEST_FIELDS` (lines 27–28), which since v0.12.0
 includes `level`/`kind`/`milestone`, so remote taxonomy edits pull instead of
@@ -287,7 +293,7 @@ lines 246–269): 2 aborts the sync after saving state; 3 pops
 `last_pushed_hash` so the item re-pushes next run; 4 was already retried with
 doubling backoff (`call_push()`, lines 233–244); 5 fetches the remote and files
 per-field conflicts; anything else is a drift note. No adapter at all is a
-*mode*: `main()` prints `LOCAL_ONLY` and returns 0 (lines 494–497).
+*mode*: `main()` prints `LOCAL_ONLY` and returns 0 (lines 506–509).
 
 **Adapters are dumb on purpose.** `adapters/github/adapter` maps verbs to `gh`
 calls, embeds the marker in the issue body, encodes taxonomy as
@@ -423,6 +429,13 @@ implementation removed (spec Appendix A, "Two spec bugs").
 the local log on pull. Regression caught: the v0.11.0 gap where the dispatcher's
 `INGEST_FIELDS` silently dropped remote taxonomy edits.
 
+**`tests/test_dispatch.py — TestCloseSyncsFields` (lines 174–189), new in
+v0.12.1.** Reclassify a synced item (`--kind bug`), close it, push, pull.
+Asserts the local `kind` survives the round-trip and `ingest_events() == []` —
+the pull reads as an echo, not a remote edit. Regression caught: close pushing
+only key+resolution, leaving stale remote taxonomy labels that the next pull
+re-ingested over the local edit (worklog 01KY129S, GitHub #76).
+
 **`tests/test_ingest.py — TestReopen` (lines 148–172), new in v0.12.0.** Three
 rules: `worklog reopen` moves a closed item to `todo` *and* drops the stale
 `resolution`; `update --status` on a closed item is refused with a pointer to
@@ -482,7 +495,7 @@ CLI path, but `test_ingest.py — TestResolve` (lines 118–145) does exactly th
 1. **Spec §10.5 sync surface ≠ shipped CLI.** The spec documents
    `--scope active|all`, `--report`, `--apply`; the CLI ships `--dry-run`,
    `--keys`, `--push-only`, `--pull-only` (`build_parser()`,
-   `sync_dispatch.py` lines 476–489). The shipped scope rule (open ∪ hash-dirty
+   `sync_dispatch.py` lines 488–501). The shipped scope rule (open ∪ hash-dirty
    ∪ keys) matches spec §10.5's *intent*; the flags don't. Doc drift, not a bug.
 2. **Spec status line is stale.** The spec header says "step 10 outstanding"
    and §12 says `status-report` is "Still specified, not yet shipped", but
@@ -501,9 +514,9 @@ CLI path, but `test_ingest.py — TestResolve` (lines 118–145) does exactly th
 5. **`estimate` field (spec §5.4) has no CLI flag** — settable only via ingest?
    No: `INGEST_FIELDS` excludes it too. Dead field today.
 6. **Labels don't pull** — marked future work in code (`pull()` comment, lines
-   417–419); pushes carry them (GitHub adapter maps to labels), pulls ignore.
+   429–431); pushes carry them (GitHub adapter maps to labels), pulls ignore.
 7. **Remote-origin tickets are reported, never created locally** (`pull()`,
-   lines 402–407) — "report, don't act, keep this run read-safe". Deliberate,
+   lines 414–419) — "report, don't act, keep this run read-safe". Deliberate,
    but worth knowing before expecting round-trip creation.
 8. **Duplicated mini-validator** (three copies: dispatcher, `adr.py`, contract
    tests) — deliberate ("no import coupling"), documented in both copies;
@@ -511,5 +524,5 @@ CLI path, but `test_ingest.py — TestResolve` (lines 118–145) does exactly th
    an extraction instead.
 
 Final check against the code: every flow above was walked at commit
-`ee38438fec2f855836e65c9a95979c321efcc3d2` (tag v0.12.0); all citations are to
+`04cf8e8111bd0be37f7048f72474baf75e836635` (tag v0.12.1); all citations are to
 that tree.

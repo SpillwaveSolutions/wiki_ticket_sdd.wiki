@@ -1,8 +1,8 @@
 ---
-generated_at: 2026-07-21T01:00:00Z
-git_hash: ee38438fec2f855836e65c9a95979c321efcc3d2
+generated_at: 2026-07-21T15:03:44Z
+git_hash: 04cf8e8111bd0be37f7048f72474baf75e836635
 branch: main
-tag: v0.12.0
+tag: v0.12.1
 roadmap: docs/roadmap.md
 ---
 
@@ -11,7 +11,7 @@ roadmap: docs/roadmap.md
 # 1. Document Overview
 
 **Purpose.** Describe the design of *worklog*, a local-first, git-native work-tracking
-layer for agentic coding, as actually implemented in this repository at v0.12.0.
+layer for agentic coding, as actually implemented in this repository at v0.12.1.
 
 **Audience.** Junior developers who need implementation-level guidance; project
 managers who need scope, dependencies, risks, and behavior.
@@ -373,6 +373,9 @@ sequenceDiagram
             D->>W: link <ulid> --system --key --url --rev (create only)
             D->>D: last_pushed_hash = hash
         else closed with key
+            opt hash-dirty (v0.12.1)
+                D->>A: push {op update, final item shape} before close
+            end
             D->>A: close <key> <resolution>
         end
     end
@@ -395,8 +398,16 @@ Failure flows (Confirmed, `handle_exit()`, lines 246–269): exit 2 aborts the w
 sync ("re-authenticate"); exit 3 clears `last_pushed_hash` for re-push next run;
 exit 4 retries with doubling backoff then defers; exit 5 fetches the remote and
 records per-field conflicts; anything else is drift, continue. No adapter
-configured → `LOCAL_ONLY` message, exit 0 (`main()`, lines 494–497): a mode, not
+configured → `LOCAL_ONLY` message, exit 0 (`main()`, lines 506–509): a mode, not
 an error. Orphan/titleless items are never pushed (`push_items()`, lines 299–304).
+
+Close path (v0.12.1): a closing item whose canonical hash is dirty pushes an
+`update` with the final item shape **before** the `close` verb
+(`push_items()`, lines 332–343). Adapter `close` is key+resolution only, so a
+reclassify-then-close previously left stale remote taxonomy labels that the
+next pull re-ingested over the local edit (worklog 01KY129S, GitHub #76);
+the update's echo then hash-suppresses on pull. Regression test:
+`tests/test_dispatch.py — TestCloseSyncsFields`.
 
 ## 8.4 Compaction (nightly, main only)
 
@@ -483,10 +494,10 @@ relocates closed items physically; `close` itself never moves files (spec §7).
 
 | Local changed since last push | Remote changed | Dispatcher action | Cited |
 |---|---|---|---|
-| no | no | skip (hash equal) | `pull()`, lines 414–415 |
-| no | yes | `worklog ingest` (deterministic `ev`) | lines 439–446 |
+| no | no | skip (hash equal) | `pull()`, lines 426–427 |
+| no | yes | `worklog ingest` (deterministic `ev`) | lines 451–458 |
 | yes | no | push (hash dirty) | `push_items()`, lines 307–318 |
-| yes | yes | `worklog conflict` per changed field; never overwrite | lines 424–438 |
+| yes | yes | `worklog conflict` per changed field; never overwrite | lines 436–450 |
 
 Resolution: `worklog resolve <item> --field F --take local|remote` appends a plain
 `update` that outsorts the conflict (`cmd_resolve()`, lines 227–244).
@@ -581,7 +592,7 @@ test suite's copy — three copies of a 28-line validator is the accepted price 
 independent evolution. **Recommendation:** if a fourth copy appears, extract a
 module. `plugin/scripts/` mirrors `bin/` and `hooks/`; `tests/test_plugin.py`
 guards the mirror and the version lockstep (`bin/worklog` line 32:
-`VERSION = "0.12.0"` "kept in step with plugin/.claude-plugin/plugin.json by
+`VERSION = "0.12.1"` "kept in step with plugin/.claude-plugin/plugin.json by
 tests/test_plugin.py").
 
 # 13. Class-by-Class Design
@@ -593,12 +604,12 @@ Only three classes exist (the design favors functions over objects):
 `closed_items()`, `conflicts()` — pure filters. No concurrency concerns (built and
 consumed in-process).
 
-**`sync_dispatch.Dispatcher`** (lines 134–473). Constructor:
+**`sync_dispatch.Dispatcher`** (lines 134–485). Constructor:
 `(adapter, retry_base_delay=0.5, dry_run=False)`; loads `.work/sync-state.json`.
 Public methods: `capabilities()` (the gate — schema-validate plus the `{ulid}`
 substring check the mini-validator cannot express, lines 198–209), `sync()`
-(capabilities → push → pull → save state → report), `push_items()`, `pull()`,
-`report()`. State managed: per-item `last_pushed_hash`, per-system `cursors`,
+(capabilities → push → pull → save state → report, lines 464–477),
+`push_items()`, `pull()`, `report()`. State managed: per-item `last_pushed_hash`, per-system `cursors`,
 counters, drift list. Side effects: subprocesses only (`run_adapter()`,
 `worklog()`); in `dry_run` the state file is never written (`_save_state()`,
 lines 155–160). Exceptions: `ContractError` — caught in `main()` and reported as
@@ -790,7 +801,7 @@ No metrics stack — observability is *artifacts*, Confirmed:
 
 | Signal | Where | Producer |
 |---|---|---|
-| Sync outcome | `sync report: created=… conflicts=… deferred=…` + drift bullet list | `Dispatcher.report()`, lines 467–473 |
+| Sync outcome | `sync report: created=… conflicts=… deferred=…` + drift bullet list | `Dispatcher.report()`, lines 479–485 |
 | Unresolved conflicts | roadmap **Needs attention**; `worklog list` stderr; `worklog show` | `render_roadmap.render()`, lines 213–222 |
 | Orphans / corrupt lines | fold stderr warnings; roadmap Needs attention | `fold.main()`, lines 253–256 |
 | Work-in-flight age | status report `in_progress` age_days | `_status_facts()`, lines 632–641 |
@@ -829,7 +840,7 @@ There is no deployed service. "Deployment" is three widening circles, Confirmed:
 2. **Claude Code plugin** — `plugin/` packages skills, `/worklog:*` commands,
    hook wiring (`plugin/hooks/hooks.json` maps PostToolUse:ExitPlanMode,
    UserPromptSubmit, Stop, SessionStart to the scripts), and canonical script
-   copies; version `0.12.0` in `plugin/.claude-plugin/plugin.json` locked to
+   copies; version `0.12.1` in `plugin/.claude-plugin/plugin.json` locked to
    `bin/worklog VERSION` by `tests/test_plugin.py`.
 3. **CI** — `worklog.yml` (invariants job re-runs the pre-commit script, then
    unit + integration suites; coverage job with a subprocess-aware `.pth` hook
@@ -856,7 +867,8 @@ Confirmed:
 - **Sync invariants without network**: `test_dispatch.py` (idempotent double
   push, retry-no-duplicate, capabilities gate, degrade path, both-sides conflict,
   echo suppression, deterministic pull `ev`, remote taxonomy ingest
-  (level/kind/milestone, v0.12.0), schema-mirror equality, orphan
+  (level/kind/milestone, v0.12.0), dirty-close update-before-close
+  (v0.12.1), schema-mirror equality, orphan
   skip) against `adapters/fake/adapter`; `test_adapter_contract.py` including the
   banned-token dumbness scan.
 - **PR simulation**: `test_integration.py` builds throwaway git repos with real
@@ -903,8 +915,8 @@ re-commit.
 |---|---|---|---|---|
 | Clock-skew LWW | fast clock wins ties | low | low | actor+ts on every event; Lamport counter in v2 if it bites (spec §16) |
 | Hosted union-merge gap | PR-UI conflicts on the log | medium | low | documented recovery; rebase before UI merge |
-| Labels don't sync | pull diffs `INGEST_FIELDS` only; "Labels sync via add/del is future work" (`pull()` comment, lines 417–419) | confirmed | low | planned work |
-| Remote-origin tickets | pull reports, never creates local items (`pull()`, lines 402–407) | confirmed | low | future work, kept read-safe deliberately |
+| Labels don't sync | pull diffs `INGEST_FIELDS` only; "Labels sync via add/del is future work" (`pull()` comment, lines 429–431) | confirmed | low | planned work |
+| Remote-origin tickets | pull reports, never creates local items (`pull()`, lines 414–419) | confirmed | low | future work, kept read-safe deliberately |
 | Triple-copy mini-validator | `sync_dispatch`, `adr`, tests | — | low | deliberate; extract on the fourth copy |
 | Spec/CLI drift on sync scopes | §10.5 flags (`--scope/--report/--apply`) lack CLI surface | confirmed | low | §34 |
 
@@ -919,8 +931,8 @@ in-code TODO markers and spec §18). v0.12.0 shipped the previous list's top two
 (dispatcher taxonomy ingest; `worklog reopen`); what remains:
 
 1. **Label sync via add/del** on pull (marked future work in `pull()`,
-   lines 417–419).
-2. **Remote-origin ticket creation** on pull (drift-note today, lines 402–407).
+   lines 429–431).
+2. **Remote-origin ticket creation** on pull (drift-note today, lines 414–419).
 3. **Spec §17 open questions** that gate features: multi-repo aggregation (Q5),
    superseded-plan unpublishing (Q7).
 

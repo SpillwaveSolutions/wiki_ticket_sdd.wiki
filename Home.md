@@ -15,6 +15,8 @@ work is fishbowled, not hidden.
 
 ## Design snapshots
 
+- [[Design-Doc-2026-07-21_v0.12.1-release]]
+- [[Code-Walkthrough-2026-07-21_v0.12.1-release]]
 - [[Design-Doc-2026-07-21_v0.12.0-release]]
 - [[Code-Walkthrough-2026-07-21_v0.12.0-release]]
 - [[Design-Doc-2026-07-19_v0.11.0-release]]
