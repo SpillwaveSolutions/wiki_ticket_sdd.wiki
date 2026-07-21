@@ -31,6 +31,7 @@ work is fishbowled, not hidden.
 
 ## Plans
 
+- [[Plan-wiki-ticket-ui]]
 - [[Plan-design-docs-release-sync]]
 - [[Plan-grok-compat-and-mermaid-viz]]
 - [[Plan-work-taxonomy]]
