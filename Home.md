@@ -22,6 +22,7 @@ work is fishbowled, not hidden.
 
 ## Roadmap snapshots
 
+- [[Roadmap-2026-07-21_v0.12.1-release]]
 - [[Roadmap-2026-07-21_v0.12.0-release]]
 - [[Roadmap-2026-07-19_v0.11.0-release]]
 - [[Roadmap-2026-07-19_v0.10.0-release]]
