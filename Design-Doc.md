@@ -1,8 +1,8 @@
 ---
-generated_at: 2026-07-19T22:34:08Z
-git_hash: f6d29aab8a936b9abb93cb039fbb0cd94fff5c93
-branch: feature/design-docs
-tag: v0.11.0
+generated_at: 2026-07-21T01:00:00Z
+git_hash: ee38438fec2f855836e65c9a95979c321efcc3d2
+branch: main
+tag: v0.12.0
 roadmap: docs/roadmap.md
 ---
 
@@ -11,7 +11,7 @@ roadmap: docs/roadmap.md
 # 1. Document Overview
 
 **Purpose.** Describe the design of *worklog*, a local-first, git-native work-tracking
-layer for agentic coding, as actually implemented in this repository at v0.11.0.
+layer for agentic coding, as actually implemented in this repository at v0.12.0.
 
 **Audience.** Junior developers who need implementation-level guidance; project
 managers who need scope, dependencies, risks, and behavior.
@@ -214,7 +214,7 @@ flowchart LR
 
 *How to read it:* arrows are imports or subprocess calls. Note the loop
 `SD → WL`: the dispatcher never appends to the log directly; it shells back into
-`worklog` (invariant 15.4, `sync_dispatch.py — Dispatcher.worklog(), lines 177–187`).
+`worklog` (invariant 15.4, `sync_dispatch.py — Dispatcher.worklog(), lines 178–188`).
 
 **Data flow of the event log:**
 
@@ -270,8 +270,8 @@ Decisions not (yet) in ADRs, recorded in plans/spec:
 | Deterministic ULIDs for ingested events | Two clones polling the same remote change must append byte-identical lines so dedupe collapses them; a random `ev` silently reverts local edits | `bin/ulid.py — deterministic(), lines 49–58`; spec §10.2; `tests/test_ulid.py — TestTheBugThisPrevents` |
 | Canonical hash over exactly ten fields | Echo suppression and skip-unchanged; changing the field set churns every hash (accepted once, in the taxonomy migration) | `bin/canonical.py — HASH_FIELDS, lines 17–18` |
 | Config/policy split, `AGENTS.md → CLAUDE.md` symlink | One policy for every harness; scripts read only `.work/config.yml` | spec §4.1 |
-| No YAML library | Stdlib-only; naive block scans where needed | `bin/worklog — _config_system(), lines 700–719`; `merge-when-green.sh` awk scan |
-| Embedded schemas mirrored from `schema/` | Installed repos ship `bin/` without `schema/`; tests assert the copies match | `sync_dispatch.py — CAPABILITIES_SCHEMA, lines 34–65`; `tests/test_dispatch.py — test_embedded_capabilities_schema_matches_file()` |
+| No YAML library | Stdlib-only; naive block scans where needed | `bin/worklog — _config_system(), lines 719–738`; `merge-when-green.sh` awk scan |
+| Embedded schemas mirrored from `schema/` | Installed repos ship `bin/` without `schema/`; tests assert the copies match | `sync_dispatch.py — CAPABILITIES_SCHEMA, lines 35–66`; `tests/test_dispatch.py — test_embedded_capabilities_schema_matches_file()` |
 | Body cap is a constant, not a setting | Derived from `PIPE_BUF`; "a knob whose only valid value is the default is a trap" | `.work/config.yml` trailing comment; `bin/worklog` line 31 |
 | Frozen artifacts (plans, snapshots, status, ADR bodies) | Documents people acted on are history, not caches | spec §13.2–13.3; `cmd_roadmap_snapshot()` refusal, `cmd_status()` `--force` gate, `adr.py — mark_superseded()` |
 | Hooks, not hope | "A CLAUDE.md instruction holds maybe 80% of the time. A hook holds 100%." | spec §12; `hooks/exit-plan-capture.sh` |
@@ -283,7 +283,7 @@ Conditions to revisit: a Lamport counter if clock-skew LWW ever bites (spec §16
 
 | Component | Type | Responsibility | Inputs | Outputs | Depends on | Failure impact |
 |---|---|---|---|---|---|---|
-| `bin/worklog` | CLI (942 lines) | All log writes; every subcommand | argv, stdin (status prose, plan drafts) | log events, docs, stdout | `ulid`, `fold`, lazy others | no writes possible |
+| `bin/worklog` | CLI (964 lines) | All log writes; every subcommand | argv, stdin (status prose, plan drafts) | log events, docs, stdout | `ulid`, `fold`, lazy others | no writes possible |
 | `bin/fold.py` | Library | Derive state; the only interpreter of the log | log paths | `FoldResult` | stdlib | everything downstream |
 | `bin/ulid.py` | Library | Random + deterministic ULIDs | time/entropy or (system,key,rev,ts) | 26-char IDs | stdlib | ordering/idempotency |
 | `bin/canonical.py` | Library | Canonical JSON + 16-hex hash | item dict | hash | stdlib | echo suppression |
@@ -341,9 +341,9 @@ sequenceDiagram
     M->>M: spawn background subagent: ticket-sync + wiki-publish
 ```
 
-Confirmed in `cmd_plan_capture()` (lines 309–349): indented checkboxes become
-subtasks parented to the preceding task (`last_task`, lines 329–342); captured
-items get explicit `kind:feature` ("a plan is deliberate feature work", line 322
+Confirmed in `cmd_plan_capture()` (lines 328–368): indented checkboxes become
+subtasks parented to the preceding task (`last_task`, lines 348–361); captured
+items get explicit `kind:feature` ("a plan is deliberate feature work", line 341
 comment). Priority token `(P0..P3)` optional, default P2
 (`plan_capture.py — TASK_RE, line 18`).
 
@@ -391,12 +391,12 @@ sequenceDiagram
     D-->>S: sync report: created=..updated=..conflicts=.. + drift list
 ```
 
-Failure flows (Confirmed, `handle_exit()`, lines 245–268): exit 2 aborts the whole
+Failure flows (Confirmed, `handle_exit()`, lines 246–269): exit 2 aborts the whole
 sync ("re-authenticate"); exit 3 clears `last_pushed_hash` for re-push next run;
 exit 4 retries with doubling backoff then defers; exit 5 fetches the remote and
 records per-field conflicts; anything else is drift, continue. No adapter
-configured → `LOCAL_ONLY` message, exit 0 (`main()`, lines 493–496): a mode, not
-an error. Orphan/titleless items are never pushed (`push_items()`, lines 299–303).
+configured → `LOCAL_ONLY` message, exit 0 (`main()`, lines 494–497): a mode, not
+an error. Orphan/titleless items are never pushed (`push_items()`, lines 299–304).
 
 ## 8.4 Compaction (nightly, main only)
 
@@ -410,12 +410,12 @@ commit `chore(worklog): compact through <ulid>`.
 
 ## 8.5 Status reports
 
-`cmd_status()` (lines 649–681): `--emit-facts` prints deterministic JSON facts
-(windowed by ULID timestamps, `_status_window()` lines 499–523); the
+`cmd_status()` (lines 668–700): `--emit-facts` prints deterministic JSON facts
+(windowed by ULID timestamps, `_status_window()` lines 518–542); the
 status-report skill writes prose; `--write` wraps it in front matter carrying the
 window and `through` watermark and refuses to overwrite an existing report without
 `--force` (frozen, invariant 15.9). Timecards bucket per UTC day and include
-best-effort git commit subjects (`_git_commits()`, lines 484–496).
+best-effort git commit subjects (`_git_commits()`, lines 503–515).
 
 ## 8.6 Green-gates merge
 
@@ -472,22 +472,24 @@ stateDiagram-v2
 ```
 
 *Note:* transitions are not machine-restricted — any `update` may set any of the
-three open statuses (`cmd_update` choices, line 825); the diagram shows the
-intended flow. Closed→open goes only through `reopen` (an op the fold supports;
-see §14 for the CLI gap). Compaction relocates closed items physically; `close`
-itself never moves files (spec §7).
+three open statuses (`cmd_update` choices, line 844); the diagram shows the
+intended flow. Closed→open goes only through `worklog reopen` (new in v0.12.0,
+`cmd_reopen()`, lines 146–160): `update --status` on a closed item is refused
+with a pointer to `reopen`, because only the `reopen` op also drops the stale
+`resolution` (`cmd_update()`, lines 120–122; fold rule 6 above). Compaction
+relocates closed items physically; `close` itself never moves files (spec §7).
 
 ## 9.3 Conflict lifecycle decision table
 
 | Local changed since last push | Remote changed | Dispatcher action | Cited |
 |---|---|---|---|
-| no | no | skip (hash equal) | `pull()`, line 413–414 |
-| no | yes | `worklog ingest` (deterministic `ev`) | lines 438–445 |
-| yes | no | push (hash dirty) | `push_items()`, lines 307–316 |
-| yes | yes | `worklog conflict` per changed field; never overwrite | lines 423–437 |
+| no | no | skip (hash equal) | `pull()`, lines 414–415 |
+| no | yes | `worklog ingest` (deterministic `ev`) | lines 439–446 |
+| yes | no | push (hash dirty) | `push_items()`, lines 307–318 |
+| yes | yes | `worklog conflict` per changed field; never overwrite | lines 424–438 |
 
 Resolution: `worklog resolve <item> --field F --take local|remote` appends a plain
-`update` that outsorts the conflict (`cmd_resolve()`, lines 208–225).
+`update` that outsorts the conflict (`cmd_resolve()`, lines 227–244).
 
 ## 9.4 Roadmap sectioning
 
@@ -579,7 +581,7 @@ test suite's copy — three copies of a 28-line validator is the accepted price 
 independent evolution. **Recommendation:** if a fourth copy appears, extract a
 module. `plugin/scripts/` mirrors `bin/` and `hooks/`; `tests/test_plugin.py`
 guards the mirror and the version lockstep (`bin/worklog` line 32:
-`VERSION = "0.11.0"` "kept in step with plugin/.claude-plugin/plugin.json by
+`VERSION = "0.12.0"` "kept in step with plugin/.claude-plugin/plugin.json by
 tests/test_plugin.py").
 
 # 13. Class-by-Class Design
@@ -591,18 +593,18 @@ Only three classes exist (the design favors functions over objects):
 `closed_items()`, `conflicts()` — pure filters. No concurrency concerns (built and
 consumed in-process).
 
-**`sync_dispatch.Dispatcher`** (lines 133–472). Constructor:
+**`sync_dispatch.Dispatcher`** (lines 134–473). Constructor:
 `(adapter, retry_base_delay=0.5, dry_run=False)`; loads `.work/sync-state.json`.
 Public methods: `capabilities()` (the gate — schema-validate plus the `{ulid}`
-substring check the mini-validator cannot express, lines 197–208), `sync()`
+substring check the mini-validator cannot express, lines 198–209), `sync()`
 (capabilities → push → pull → save state → report), `push_items()`, `pull()`,
 `report()`. State managed: per-item `last_pushed_hash`, per-system `cursors`,
 counters, drift list. Side effects: subprocesses only (`run_adapter()`,
 `worklog()`); in `dry_run` the state file is never written (`_save_state()`,
-lines 154–159). Exceptions: `ContractError` — caught in `main()` and reported as
+lines 155–160). Exceptions: `ContractError` — caught in `main()` and reported as
 exit 1.
 
-**`sync_dispatch.ContractError`** (lines 68–69). "An adapter broke the typed
+**`sync_dispatch.ContractError`** (lines 69–70). "An adapter broke the typed
 contract; the message names the field."
 
 # 14. API Design
@@ -614,10 +616,11 @@ newline-terminated, self-healing a missing prior newline (lines 35–58).
 | Subcommand | Purpose | Key arguments | Writes | Notable exits |
 |---|---|---|---|---|
 | `add <title>` | create item | `--level` (default task), `--kind` (omitted → folds to triage), `--milestone`, `--priority`, `--parent`, `--plan`, `--labels`, `--unplanned --discovered-during`, deprecated `--type` | 1 create event | taxonomy violations; unplanned without discovered-during |
-| `update <item>` | mutate | `--status todo\|in_progress\|blocked`, `--priority`, `--title`, `--kind`, `--milestone`, `--add-label`, `--del-label` | 1 update event | "nothing to update"; taxonomy re-checked against current level (lines 116–119) |
+| `update <item>` | mutate | `--status todo\|in_progress\|blocked`, `--priority`, `--title`, `--kind`, `--milestone`, `--add-label`, `--del-label` | 1 update event | "nothing to update"; taxonomy re-checked against current level (lines 116–119); `--status` refused on closed items with a pointer to `reopen` (lines 120–122) |
 | `close <item>` | close | `--status done\|cancelled`, `--resolution` | 1 close event | — |
+| `reopen <item>` | reopen a closed item (v0.12.0) | prefix match on the id | 1 reopen event — fold moves status to `todo` and drops the stale `resolution` (`cmd_reopen()`, lines 146–160) | not closed → "nothing to reopen"; no match |
 | `link <item>` | record external identity | `--system --key` required; `--url --rev --hash` | 1 link event | — |
-| `ingest <item>` | ingest remote change | `--system --key --rev --rev-ts-ms` required; `--set FIELD=VALUE`, label flags | 1 update event, deterministic `ev`, `ts` = remote clock | field/enum whitelist (lines 174–185) |
+| `ingest <item>` | ingest remote change | `--system --key --rev --rev-ts-ms` required; `--set FIELD=VALUE`, label flags | 1 update event, deterministic `ev`, `ts` = remote clock | field/enum whitelist (lines 193–204) |
 | `conflict <item>` | record both-sides change | `--field --local --remote --remote-rev` | 1 conflict event | — |
 | `resolve <item>` | clear a conflict | `--field --take local\|remote` | 1 update event | no open conflict on field |
 | `list` / `show` / `fold` | read state | `--all`; prefix match on `show` | none | — |
@@ -636,10 +639,10 @@ Versioning/back-compat: `--type` survives as a deprecated alias mapping through
 the same `LEGACY_TYPE_MAP` as the fold (`cmd_add()`, lines 84–89); pre-1.7 events
 are normalized on read and migrated physically at the next compaction.
 
-**Gap (Confirmed):** the fold supports a `reopen` op (`fold.py`, lines 237–242)
-but no `worklog reopen` subcommand exists; spec §10.5's `--scope active|all`,
-`--report`, and `--apply` sync flags are likewise not implemented (the shipped
-scope is open ∪ hash-dirty ∪ `--keys`). See §34.
+**Gap (Confirmed):** spec §10.5's `--scope active|all`, `--report`, and
+`--apply` sync flags are not implemented (the shipped scope is open ∪
+hash-dirty ∪ `--keys`). See §34. The v0.11.0 gap here — a fold-supported
+`reopen` op with no CLI — closed in v0.12.0 (`cmd_reopen()`, lines 146–160).
 
 # 15. Database Design
 
@@ -703,7 +706,7 @@ stdin/stdout to a subprocess, one call per verb (`capabilities`, `push`, `pull`,
 the dispatcher never holds credentials. Timeouts: none imposed by the dispatcher
 (**Assumption:** acceptable because adapters wrap CLIs with their own timeouts).
 Retries: exit 4 → 3 retries with doubling backoff from `--retry-base-delay`
-(`call_push()`, lines 232–243). Idempotency: marker `worklog:<ulid>` embedded in
+(`call_push()`, lines 233–244). Idempotency: marker `worklog:<ulid>` embedded in
 every ticket body plus canonical-hash skip — `tests/test_dispatch.py —
 test_push_twice_same_ulid_is_one_ticket()` proves two syncs create one ticket.
 Error mapping: the exit-code table (`adapters/README.md`); the GitHub adapter maps
@@ -712,7 +715,7 @@ the log is never blocked. Sandbox support: `adapters/fake/adapter` — a full
 contract double over a local JSON file, including injected failures
 (`_fail_next`). Capability degradation: GitHub has no epic type
 (`"types": {"epic": null, ...}`), so epics push as `story` if available else
-`task`, with a drift note (`outbound()`, lines 212–228).
+`task`, with a drift note (`outbound()`, lines 213–229).
 
 **GitHub PR merging** via `gh` in `merge-when-green.sh` (§8.6).
 
@@ -759,11 +762,11 @@ Error taxonomy, Confirmed:
 - **External-dependency errors**: adapter exit codes; retryable = 4 only; auth
   (2) aborts loudly; not-found (3) self-repairs by scheduling a re-push.
 - **Contract errors**: `ContractError` names the offending field path
-  (`validate()`, lines 83–110); the capabilities gate runs "first, every run,
+  (`validate()`, lines 84–111); the capabilities gate runs "first, every run,
   before any push" (line 195 comment).
 
 Degradation ladder: no adapter → local-only, exit 0; adapter lacking `pull` →
-drift note "local log may lag remote" (`pull()`, lines 373–375); unsupported
+drift note "local log may lag remote" (`pull()`, lines 374–376); unsupported
 fields → drift note, never an error. Compensation: compaction's abort-and-delete
 of temp files on any verification failure (`compact()`, lines 178–183). The
 worst failure mode — compaction losing state — is gated by fold equality, "not
@@ -787,11 +790,11 @@ No metrics stack — observability is *artifacts*, Confirmed:
 
 | Signal | Where | Producer |
 |---|---|---|
-| Sync outcome | `sync report: created=… conflicts=… deferred=…` + drift bullet list | `Dispatcher.report()`, lines 466–472 |
+| Sync outcome | `sync report: created=… conflicts=… deferred=…` + drift bullet list | `Dispatcher.report()`, lines 467–473 |
 | Unresolved conflicts | roadmap **Needs attention**; `worklog list` stderr; `worklog show` | `render_roadmap.render()`, lines 213–222 |
 | Orphans / corrupt lines | fold stderr warnings; roadmap Needs attention | `fold.main()`, lines 253–256 |
-| Work-in-flight age | status report `in_progress` age_days | `_status_facts()`, lines 613–622 |
-| Unplanned-work ratio | status "unplanned_in_window" with `discovered_during` attribution | `_status_facts()`, lines 604–610 |
+| Work-in-flight age | status report `in_progress` age_days | `_status_facts()`, lines 632–641 |
+| Unplanned-work ratio | status "unplanned_in_window" with `discovered_during` attribution | `_status_facts()`, lines 623–629 |
 | Version skew, missing hooks | SessionStart doctor context | `hooks/session-doctor.sh` |
 | Compaction result | its own commit message `chore(worklog): compact through <ulid>` | `compact.yml` |
 
@@ -803,7 +806,8 @@ reproducible after the fact (spec §13.3).
 Single config file, `.work/config.yml`, committed; policy prose lives in
 `CLAUDE.md`/`AGENTS.md` and carries **no values scripts read** (spec §4.1).
 Confirmed keys: `project`, `ticketing.system/project`, `wiki.system/root_url`,
-`paths`, `status.*`, `sync.*` (`active_window_days`, `conflict_policy: report`,
+`paths`, `status.*`, `sync.*` (`active_window_days`, `conflict_policy: report` —
+the only policy since v0.12.0 descoped `local-wins`/`remote-wins` auto-resolve,
 `push_on_capture`), `features.auto_merge_on_green`, `release.sync_docs` (the list
 that drives this very document at release time), `classifier.*` (off by default).
 Readers parse it with naive block scans, no YAML library (`_config_system()`;
@@ -825,7 +829,7 @@ There is no deployed service. "Deployment" is three widening circles, Confirmed:
 2. **Claude Code plugin** — `plugin/` packages skills, `/worklog:*` commands,
    hook wiring (`plugin/hooks/hooks.json` maps PostToolUse:ExitPlanMode,
    UserPromptSubmit, Stop, SessionStart to the scripts), and canonical script
-   copies; version `0.11.0` in `plugin/.claude-plugin/plugin.json` locked to
+   copies; version `0.12.0` in `plugin/.claude-plugin/plugin.json` locked to
    `bin/worklog VERSION` by `tests/test_plugin.py`.
 3. **CI** — `worklog.yml` (invariants job re-runs the pre-commit script, then
    unit + integration suites; coverage job with a subprocess-aware `.pth` hook
@@ -851,7 +855,8 @@ Confirmed:
   where the "wrong design" test *passes and documents the silent revert*.
 - **Sync invariants without network**: `test_dispatch.py` (idempotent double
   push, retry-no-duplicate, capabilities gate, degrade path, both-sides conflict,
-  echo suppression, deterministic pull `ev`, schema-mirror equality, orphan
+  echo suppression, deterministic pull `ev`, remote taxonomy ingest
+  (level/kind/milestone, v0.12.0), schema-mirror equality, orphan
   skip) against `adapters/fake/adapter`; `test_adapter_contract.py` including the
   banned-token dumbness scan.
 - **PR simulation**: `test_integration.py` builds throwaway git repos with real
@@ -860,7 +865,9 @@ Confirmed:
   on merge commits, fused-line blast radius, two plan PRs merging cleanly).
 - **Compaction safety**: `test_compact.py` (fold preserved, snapshots outsort
   watermark, reopen restores fields, stale done pruning, every line parses).
-- **The rest**: taxonomy write rules, ingest whitelist, status facts, roadmap
+- **The rest**: taxonomy write rules, ingest whitelist, reopen (clears stale
+  resolution; `update --status` on closed refused; reopen of open refused),
+  status facts, roadmap
   rendering, viz, plan capture, ADR invariants, merge-green, classifier promote,
   plugin mirror/version lockstep.
 
@@ -875,7 +882,7 @@ above. Try it: `bin/worklog add "task" --level task --kind feature`;
 `bin/worklog roadmap-render`. Sync locally with no network:
 `WORKLOG_TICKET_ADAPTER=$PWD/adapters/fake/adapter bin/worklog sync --dry-run`,
 or validate an adapter with `bin/worklog adapter check` (round-trips the fake in a
-throwaway state dir, `_fake_round_trip()`, lines 722–751). Common failure: a
+throwaway state dir, `_fake_round_trip()`, lines 741–770). Common failure: a
 commit rejected for a stale roadmap — run `bin/worklog roadmap-render` and
 re-commit.
 
@@ -896,27 +903,29 @@ re-commit.
 |---|---|---|---|---|
 | Clock-skew LWW | fast clock wins ties | low | low | actor+ts on every event; Lamport counter in v2 if it bites (spec §16) |
 | Hosted union-merge gap | PR-UI conflicts on the log | medium | low | documented recovery; rebase before UI merge |
-| Dispatcher pull field set lags taxonomy | `sync_dispatch.INGEST_FIELDS` still `("title","body","status","priority","assignee","type")` (line 27) while the CLI ingest whitelist and `HASH_FIELDS` carry `level/kind/milestone` — remote taxonomy edits are not pulled | confirmed | medium | extend the dispatcher list; see walkthrough §6 |
-| Labels don't sync | pull diffs `INGEST_FIELDS` only; "Labels sync via add/del is future work" (`pull()` comment, lines 417–418) | confirmed | low | planned work |
-| Remote-origin tickets | pull reports, never creates local items (`pull()`, lines 401–405) | confirmed | low | future work, kept read-safe deliberately |
+| Labels don't sync | pull diffs `INGEST_FIELDS` only; "Labels sync via add/del is future work" (`pull()` comment, lines 417–419) | confirmed | low | planned work |
+| Remote-origin tickets | pull reports, never creates local items (`pull()`, lines 402–407) | confirmed | low | future work, kept read-safe deliberately |
 | Triple-copy mini-validator | `sync_dispatch`, `adr`, tests | — | low | deliberate; extract on the fourth copy |
-| Spec/CLI drift on sync scopes & reopen | §10.5 flags and `reopen` op lack CLI surface | confirmed | low | §34 |
+| Spec/CLI drift on sync scopes | §10.5 flags (`--scope/--report/--apply`) lack CLI surface | confirmed | low | §34 |
+
+(The v0.11.0 top risk — dispatcher pull fields lagging the taxonomy — closed in
+v0.12.0: `INGEST_FIELDS` now carries `level/kind/milestone`, `sync_dispatch.py`
+lines 27–28, proven by `test_pull_ingests_remote_taxonomy_change`.)
 
 # 32. Implementation Plan (extension roadmap)
 
 Built system; recommended next steps in order (Recommendation, grounded in
-in-code TODO markers and spec §18):
+in-code TODO markers and spec §18). v0.12.0 shipped the previous list's top two
+(dispatcher taxonomy ingest; `worklog reopen`); what remains:
 
-1. **Close the dispatcher taxonomy gap** — add `level`, `kind`, `milestone` to
-   `sync_dispatch.INGEST_FIELDS`; smallest change, real correctness value.
-2. **`worklog reopen`** — the fold already implements it; only argparse wiring
-   and a test are missing.
-3. **Label sync via add/del** on pull (marked future work in `pull()`).
-4. **Remote-origin ticket creation** on pull (drift-note today).
-5. **Spec §17 open questions** that gate features: multi-repo aggregation (Q5),
+1. **Label sync via add/del** on pull (marked future work in `pull()`,
+   lines 417–419).
+2. **Remote-origin ticket creation** on pull (drift-note today, lines 402–407).
+3. **Spec §17 open questions** that gate features: multi-repo aggregation (Q5),
    superseded-plan unpublishing (Q7).
 
-Critical path: 1 before 3 (both touch the pull diff); everything else parallel.
+Critical path: none — 1 and 2 both touch the pull diff but are independent;
+everything parallel.
 
 # 33. Requirement-to-Design Traceability
 
@@ -952,7 +961,9 @@ From spec §17 (still open) plus gaps found writing this document:
    surface, or should the spec be amended to the shipped flags?** The shipped
    scope rule (open ∪ hash-dirty ∪ keys) covers the need; **Recommendation:**
    amend the spec. Impact of delay: doc drift only.
-6. **`reopen` CLI** — see §32.
+
+(v0.11.0's question 6 — a `reopen` CLI — shipped in v0.12.0; its question about
+`conflict_policy` auto-resolve was answered by descoping to `report` only.)
 
 # 35. Appendices
 
@@ -992,18 +1003,19 @@ diagram; §10 ER diagram; §15 data lifecycle.
 ## Closing summary
 
 **Top architectural risks:** (1) the hosted-platform union-merge gap;
-(2) dispatcher pull fields lagging the taxonomy (silent non-sync of
-level/kind/milestone edits); (3) compaction as the single rewriting operation —
-well-gated, but the one place state loss is possible.
+(2) compaction as the single rewriting operation — well-gated, but the one
+place state loss is possible; (3) labels and remote-origin tickets still don't
+pull (deliberate read-safety, but a visible sync asymmetry). The v0.11.0 risk
+of dispatcher pull fields lagging the taxonomy closed in v0.12.0.
 
 **Immediate decisions required:** amend spec §10.5 to the shipped sync flags or
 schedule the flags (Open Question 5); decide ADO adapter timing given the
 recorded caveats.
 
-**Recommended implementation order:** §32 items 1→2→3→4→5.
+**Recommended implementation order:** §32 items 1→2→3.
 
 **Information still needed from stakeholders:** multi-repo requirements (Open
-Question 3); whether any team needs `conflict_policy: local-wins|remote-wins`
-before it earns tests (currently config-documented, dispatcher implements only
-`report` — Confirmed, `pull()` records conflicts unconditionally when both sides
-moved).
+Question 3). The v0.11.0 question of whether any team needs
+`conflict_policy: local-wins|remote-wins` was answered in v0.12.0 by descoping:
+`report` is the only policy (config comment and spec §10.6 now say so), and
+auto-resolve returns only via a new plan, not a config value.
