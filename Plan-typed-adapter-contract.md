@@ -1,12 +1,3 @@
----
-date: 2026-07-18
-slug: typed-adapter-contract
-title: Typed Adapter Contract for ticket-sync
-epic: 01KXV0NQPPPK2K948CK20QJSS1
-items: [01KXV0NQPPPK2K948CK20QJSS1]
-status: planned — not yet scheduled; implementation tasks attach to the epic when work starts
-origin: authored by Rick with the claude.ai design session, stored verbatim
----
 
 # Spec: Typed Adapter Contract for `ticket-sync`
 

@@ -1,10 +1,3 @@
----
-kind: weekly
-date: 2026-07-18
-window: {from: 2026-07-11T09:47:20Z, to: 2026-07-18T09:47:20Z}
-through: 01KXT9XNBE9NWAEV0NMK5X5PDE
-generated_at: 2026-07-18T09:47:20Z
----
 
 # Weekly — WikiTicket SDD
 

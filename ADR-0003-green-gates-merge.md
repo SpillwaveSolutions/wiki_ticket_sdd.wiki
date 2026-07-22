@@ -1,14 +1,3 @@
----
-id: 3
-slug: green-gates-merge
-title: PRs merge only when every quality gate is green
-date: 2026-07-19
-status: accepted
-deciders: [rick, claude]
-tags: [ci, process]
-supersedes: null
-superseded_by: null
----
 
 ## Context
 

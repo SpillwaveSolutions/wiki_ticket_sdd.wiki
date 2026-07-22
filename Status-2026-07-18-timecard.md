@@ -1,10 +1,3 @@
----
-kind: timecard
-date: 2026-07-18
-window: {from: 2026-07-11T00:00:00Z, to: 2026-07-18T23:59:59Z}
-through: 01KXTAPZ74PCH3180XTAEQ55AA
-generated_at: 2026-07-18T10:07:06Z
----
 
 # Timecard — week of 14 July
 

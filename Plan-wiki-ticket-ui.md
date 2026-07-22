@@ -1,10 +1,3 @@
----
-date: 2026-07-21
-slug: wiki-ticket-ui
-title: WikiTicket UI — project status dashboard (wiki_ticket_sdd_ui)
-epic: 01KY111BC7PABV8W6SDNVQACSN
-items: [01KY111BC7NJ4BE7JBDK2P6Y56, 01KY111BC71KJGNH55CB2DWMKN, 01KY111BC7B70C7M2RF1E57G17, 01KY111BC8QJAS9KH7N368N6RF, 01KY111BC88FS6QD49JADZ9CJ5, 01KY111BC8F9BH0T3TERYEFC3C, 01KY111BC842N3J7Y7H85NHSEG]
----
 
 # WikiTicket UI — project status dashboard (new repo `../wiki_ticket_sdd_ui`)
 

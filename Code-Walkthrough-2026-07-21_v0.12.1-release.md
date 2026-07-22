@@ -1,11 +1,3 @@
----
-date: 2026-07-21
-name: v0.12.1-release
-tag: v0.12.1
-git_hash: 04cf8e8111bd0be37f7048f72474baf75e836635
-branch: main
-roadmap_snapshot: docs/roadmap/2026-07-21_v0.12.1-release.md
----
 
 # Worklog — Code Walkthrough
 

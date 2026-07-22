@@ -1,14 +1,3 @@
----
-id: 2
-slug: skill-based-edges-typed-contract
-title: Edge integration as skills, hardened by a typed adapter contract
-date: 2026-07-19
-status: accepted
-deciders: [rick, claude]
-tags: [sync, adapters]
-supersedes: null
-superseded_by: null
----
 
 ## Context
 

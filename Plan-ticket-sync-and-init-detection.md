@@ -1,11 +1,3 @@
----
-date: 2026-07-18
-slug: ticket-sync-and-init-detection
-title: Ticket sync (push-only, GitHub Issues) + /worklog:init system detection
-epic: 01KXSP26ENPKCT4APD4YE93MMV
-story: 01KXSQJ3K19QWBDX482FRT7ETR
-items: filled-by-worklog-add (this plan attaches tasks to the pre-seeded epic/story instead of plan-capture, which would duplicate them)
----
 
 # Ticket sync (push-only) + init system detection
 

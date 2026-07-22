@@ -1,12 +1,3 @@
----
-date: 2026-07-19
-slug: grok-compat-and-mermaid-viz
-title: Grok Build compatibility statement + Mermaid roadmap visualization
-epic: null
-items: [01KXXM1Z13NPYK1XBJ1EQFEKGT]
-status: planned — not yet scheduled
-origin: authored by Rick with the claude.ai design session; gantt-date model corrected against the actual schema
----
 
 # Grok Build compat + Mermaid roadmap visualization
 

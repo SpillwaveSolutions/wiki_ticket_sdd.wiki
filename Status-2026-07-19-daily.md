@@ -1,10 +1,3 @@
----
-kind: daily
-date: 2026-07-19
-window: {from: 2026-07-18T20:56:42Z, to: 2026-07-19T20:57:01Z}
-through: 01KXY2NE0QM99P65DPQFWJA5J6
-generated_at: 2026-07-19T20:57:01Z
----
 
 # Daily status — 2026-07-19
 

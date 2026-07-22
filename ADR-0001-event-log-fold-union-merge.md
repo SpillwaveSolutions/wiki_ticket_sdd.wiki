@@ -1,14 +1,3 @@
----
-id: 1
-slug: event-log-fold-union-merge
-title: Append-only event log with fold-derived state and git union merge
-date: 2026-07-19
-status: accepted
-deciders: [rick, claude]
-tags: [core, git]
-supersedes: null
-superseded_by: null
----
 
 ## Context
 

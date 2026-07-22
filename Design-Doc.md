@@ -1,10 +1,3 @@
----
-generated_at: 2026-07-21T15:03:44Z
-git_hash: 04cf8e8111bd0be37f7048f72474baf75e836635
-branch: main
-tag: v0.12.1
-roadmap: docs/roadmap.md
----
 
 # Worklog — Software Design Document
 

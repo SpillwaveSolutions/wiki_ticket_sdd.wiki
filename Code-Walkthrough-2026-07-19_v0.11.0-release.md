@@ -1,11 +1,3 @@
----
-date: 2026-07-19
-name: v0.11.0-release
-tag: v0.11.0
-git_hash: f6d29aab8a936b9abb93cb039fbb0cd94fff5c93
-branch: feature/design-docs
-roadmap_snapshot: docs/roadmap/2026-07-19_v0.11.0-release.md
----
 
 # Worklog — Code Walkthrough
 

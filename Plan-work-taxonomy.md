@@ -1,12 +1,3 @@
----
-date: 2026-07-18
-slug: work-taxonomy
-title: Work Taxonomy + Flag-Gated Classifier
-epic: 01KXV61H5BDS7TD99H0FF9FE11
-items: [01KXV61H5BDS7TD99H0FF9FE11]
-status: planned — not yet scheduled; implementation tasks attach to the epic when work starts
-origin: authored by Rick with the claude.ai design session, stored verbatim
----
 
 # Spec: Work Taxonomy + Flag-Gated Classifier
 
