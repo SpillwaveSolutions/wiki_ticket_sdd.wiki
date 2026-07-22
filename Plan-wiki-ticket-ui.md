@@ -1,4 +1,4 @@
-> **Current** — the latest status report. Reports freeze once published; corrections appear in later reports.
+> **Superseded** by [[Plan-wiki-ticket-ui-ia]] — kept as the record of why the earlier approach changed.
 
 # WikiTicket UI — project status dashboard (new repo `../wiki_ticket_sdd_ui`)
 
