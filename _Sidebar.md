@@ -3,7 +3,6 @@
 - [[Roadmap]]
 - [[Design-Doc]] · [[Code-Walkthrough]]
 - Plan: [[Plan-ia-content-model]]
-- Plan: [[Plan-grok-viz-background-execution]]
 - Plan: [[Plan-wiki-ticket-ui]]
 - Plan: [[Plan-ticket-sync-and-init-detection]]
 - [[ADR-0001-event-log-fold-union-merge]]

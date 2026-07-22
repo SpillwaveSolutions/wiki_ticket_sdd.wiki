@@ -3,10 +3,10 @@
 _The evidence chain: plan → item → ticket → code → release, forward and backward. Generated from `docs/.index/_graph.json`; do not edit._
 
 ### Add schema drift test: schema/doc.schema.json must stay equivalent to bin/ia.py validator constants
-`01KY5QJAY8C8G5C4FEBMRFKM51` · status: in_progress
+`01KY5QJAY8C8G5C4FEBMRFKM51` · status: done
 
 ### Repair frozen-plan drift: restore grok-compat-and-mermaid-viz to published version, move background-subagent rule to amendment doc
-`01KY5QJARJ0S9QHGRPAV8SFV9H` · status: in_progress
+`01KY5QJARJ0S9QHGRPAV8SFV9H` · status: done
 - produced-by: [[Plan-grok-viz-background-execution]]
 
 ### pre-commit hook pollutes worktree with bin/__pycache__ after git add — merge aborts on tracked-vs-untracked pyc collision
