@@ -1,3 +1,4 @@
+> **Snapshot** of release v0.11.0 (2026-07-19) — frozen record. The current version is [[Code-Walkthrough]].
 
 # Worklog — Code Walkthrough
 

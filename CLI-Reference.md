@@ -1,3 +1,5 @@
+> **Current** — this is the living version. Historical snapshots are linked from [[Index-Releases]].
+
 # WikiTicket SDD — CLI Reference
 
 Complete reference for `bin/worklog`. For concepts and workflows, start with

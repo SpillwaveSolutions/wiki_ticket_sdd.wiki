@@ -1,3 +1,4 @@
+> **Current** — this is the living version; regenerated at 2026-07-21T15:03:44Z. Historical snapshots are linked from [[Index-Releases]].
 
 # Worklog — Software Design Document
 

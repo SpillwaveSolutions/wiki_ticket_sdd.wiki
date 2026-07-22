@@ -1,3 +1,4 @@
+> **Current** — the latest status report. Reports freeze once published; corrections appear in later reports.
 
 # WikiTicket UI — project status dashboard (new repo `../wiki_ticket_sdd_ui`)
 

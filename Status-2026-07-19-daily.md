@@ -1,3 +1,4 @@
+> **Current** — the latest daily report. Reports freeze once published; corrections appear in later reports.
 
 # Daily status — 2026-07-19
 

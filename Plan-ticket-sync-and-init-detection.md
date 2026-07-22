@@ -1,3 +1,4 @@
+> **Current** — the latest status report. Reports freeze once published; corrections appear in later reports.
 
 # Ticket sync (push-only) + init system detection
 

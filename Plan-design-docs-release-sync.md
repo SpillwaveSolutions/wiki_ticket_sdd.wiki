@@ -1,3 +1,4 @@
+> **Current** — the latest status report. Reports freeze once published; corrections appear in later reports.
 
 # Design docs + code walkthroughs, release-time doc sync (background agents)
 

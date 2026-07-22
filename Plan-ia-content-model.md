@@ -1,3 +1,4 @@
+> **Current** — the latest status report. Reports freeze once published; corrections appear in later reports.
 
 # IA & content model (supersedes wiki-information-architecture)
 

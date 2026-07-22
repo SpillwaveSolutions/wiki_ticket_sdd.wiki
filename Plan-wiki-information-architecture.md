@@ -1,3 +1,4 @@
+> **Superseded** by [[Plan-ia-content-model]] — kept as the record of why the earlier approach changed.
 
 # Wiki information architecture
 

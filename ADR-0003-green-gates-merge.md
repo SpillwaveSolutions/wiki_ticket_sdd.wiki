@@ -1,3 +1,4 @@
+> **Current** — this is the living version. Historical snapshots are linked from [[Index-Releases]].
 
 ## Context
 

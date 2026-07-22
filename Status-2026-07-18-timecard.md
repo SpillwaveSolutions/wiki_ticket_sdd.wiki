@@ -1,3 +1,4 @@
+> **Current** — the latest timecard report. Reports freeze once published; corrections appear in later reports.
 
 # Timecard — week of 14 July
 
