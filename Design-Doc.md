@@ -1,11 +1,11 @@
-> **Current** — this is the living version; regenerated at 2026-07-23T23:18:17Z. Historical snapshots are linked from [[Index-Releases]].
+> **Current** — this is the living version; regenerated at 2026-07-24T17:30:00Z. Historical snapshots are linked from [[Index-Releases]].
 
 # Worklog — Software Design Document
 
 # 1. Document Overview
 
 **Purpose.** Describe the design of *worklog*, a local-first, git-native work-tracking
-layer for agentic coding, as actually implemented in this repository at v0.13.0.
+layer for agentic coding, as actually implemented in this repository at v0.14.0.
 
 **Audience.** Junior developers who need implementation-level guidance; project
 managers who need scope, dependencies, risks, and behavior.
@@ -22,8 +22,9 @@ artifacts under `docs/`, and the Information Architecture (IA) reader plane unde
 this work log in the v0.13.0 cycle.
 
 **Related documents.** `docs/worklog-spec.md` (v1.9, the normative spec),
-`docs/adr/0001..0003` (Architecture Decision Records), `docs/plans/` (fourteen dated
-plan documents — the *why* record), `docs/migrations/0001-type-split.md` and
+`docs/adr/0001..0003` (Architecture Decision Records), `docs/plans/` (fifteen dated
+plan documents — the *why* record, most recently
+`docs/plans/2026-07-24-artifact-pages.md`), `docs/migrations/0001-type-split.md` and
 `0002-ia-content-model.md`, `adapters/README.md` (adapter authoring rules),
 `docs/user_guide/` (task-oriented guides), and the companion
 `docs/designs/current_code_walkthrough.md`.
@@ -54,10 +55,10 @@ commit in the frontmatter.
 Worklog makes work-in-progress visible without a server. Work items live as an
 append-only JSONL event log inside the repository (`.work/todo.jsonl`,
 `.work/done.jsonl`); every derived artifact — the roadmap, status reports, Mermaid
-visualizations, ticket pushes, wiki pages, and (since v0.13.0) the IA reader plane —
-is computed from that log and the committed docs tree. Three properties drive the
-design (spec §1): visible WIP, plans produce tickets, and a generic core with
-pluggable edges.
+visualizations, ticket pushes, wiki pages, and (since v0.13.0, extended in v0.14.0)
+the IA reader plane — is computed from that log and the committed docs tree. Three
+properties drive the design (spec §1): visible WIP, plans produce tickets, and a
+generic core with pluggable edges.
 
 Main workflows:
 
@@ -76,18 +77,23 @@ Main workflows:
   `worklog ticket-body` (traceability projection).
 - **Report status**: `worklog status --emit-facts` produces deterministic facts;
   a skill writes the prose; `worklog status --write` freezes the report.
-- **IA / content model (v0.13.0)**: `worklog ia-normalize` backfills `wiki_key` +
-  `truth_state` (sidecars for frozen docs, in-place for live docs);
-  `ia-inventory` / `ia-render` / `ia-graph` materialize the reader plane and
-  traceability graph; `trace-check` reports unlinked evidence; gates are
-  warn-level until Phase 5.
+- **IA / content model (v0.13.0, extended v0.14.0)**: `worklog ia-normalize`
+  backfills `wiki_key` + `truth_state` (sidecars for frozen docs, in-place for
+  live docs); `ia-inventory` / `ia-render` / `ia-graph` materialize the reader
+  plane and traceability graph; `trace-check` reports unlinked evidence; gates
+  are warn-level until Phase 5. **v0.14.0** extends the reader plane past
+  documents to *artifact pages* — one generated page per work item, PR, and
+  release (`bin/ia_render.py — render_item_page()/render_release_page()/
+  render_pr_page()`), reusing the same graph edges rather than storing new
+  fields; `worklog ia-ticket <ULID>` previews a ticket page without a full
+  render pass. The published-page manifest grew from 51 entries to 258.
 
-Major components: the `worklog` CLI (the API, 1171 lines), `fold.py` (state
+Major components: the `worklog` CLI (the API, 1189 lines), `fold.py` (state
 derivation), `compact.py` (the only rewriter, CI-only), `render_roadmap.py` +
 `viz_mermaid.py` (generated docs), `sync_dispatch.py` + `adapters/` (ticket sync),
-`ia.py` / `ia_render.py` / `ia_graph.py` (reader plane + graph),
-`adr.py`/`plan_capture.py`/`canonical.py`/`ulid.py` (support modules), git hooks,
-GitHub Actions, and the Claude Code plugin.
+`ia.py` / `ia_render.py` (670 lines) / `ia_graph.py` (302 lines) (reader plane +
+graph + artifact pages), `adr.py`/`plan_capture.py`/`canonical.py`/`ulid.py`
+(support modules), git hooks, GitHub Actions, and the Claude Code plugin.
 
 External dependencies: git (union merge), the `gh` CLI (GitHub adapter and
 merge-when-green), Python 3 stdlib only — **zero third-party runtime dependencies**
@@ -304,6 +310,18 @@ schema are deliberately split (`schema/doc.schema.json` vs
 enter the graph without pretending to be documents (Confirmed: schema split item
 01KY5QV5G0 / #111).
 
+**Artifact pages (v0.14.0, plan `docs/plans/2026-07-24-artifact-pages.md`).**
+Extends the same reader plane to tickets, PRs, and releases, which previously
+existed only as bare stub nodes in the graph. Two decisions confirmed with the
+project owner before build: (1) **no new stored fields** — a page's hierarchy,
+linked PRs, and release are derived at render time from existing graph edges
+(`ia_graph.item_links()`), not cached into the item or a sidecar, because a
+stored copy would be a second, driftable source of truth the sidecar rule
+already forbids; (2) **live PR metadata is out of scope this pass** — no code
+anywhere in the repo calls `gh pr view`, so "files changed" and CI/review
+status render as "not tracked" on PR pages, and the live sync is filed as a
+separate follow-up (#138) rather than silently dropped.
+
 Decisions not (yet) in ADRs, recorded in plans/spec:
 
 | Decision | Rationale | Where |
@@ -327,7 +345,7 @@ and platform render adapters (open item #98).
 
 | Component | Type | Responsibility | Inputs | Outputs | Depends on | Failure impact |
 |---|---|---|---|---|---|---|
-| `bin/worklog` | CLI (1171 lines) | All log writes; every subcommand | argv, stdin (status prose, plan drafts) | log events, docs, stdout | `ulid`, `fold`, lazy others | no writes possible |
+| `bin/worklog` | CLI (1189 lines) | All log writes; every subcommand | argv, stdin (status prose, plan drafts) | log events, docs, stdout | `ulid`, `fold`, lazy others | no writes possible |
 | `bin/fold.py` | Library (278 lines) | Derive state; the only interpreter of the log | log paths | `FoldResult` | stdlib | everything downstream |
 | `bin/ulid.py` | Library | Random + deterministic ULIDs | time/entropy or (system,key,rev,ts) | 26-char IDs | stdlib | ordering/idempotency |
 | `bin/canonical.py` | Library | Canonical JSON + 16-hex hash | item dict | hash | stdlib | echo suppression |
@@ -338,8 +356,8 @@ and platform render adapters (open item #98).
 | `bin/sync_dispatch.py` | Orchestrator | Every sync invariant | fold output, adapter I/O | pushes, ingests, conflicts, report | `canonical`, adapter, `worklog` | sync only; local-only fallback |
 | `bin/adr.py` | Library | ADR parse/validate/scaffold/supersede | `docs/adr/*.md` | problems list, scaffolds | stdlib | ADR gate |
 | `bin/ia.py` | Library (616 lines) | wiki_key, truth_state, inventory, normalize, sidecars | docs tree, ledger, fold | `_inventory.json`, sidecars, frontmatter patches | `fold` | IA gates / publish metadata |
-| `bin/ia_render.py` | Generator (386 lines) | Home, Sidebar, indexes, publish-manifest, aliases | inventory records | `docs/.index/rendered/*` | `ia` | reader plane staleness |
-| `bin/ia_graph.py` | Library (276 lines) | Traceability graph, link-pr overlay, ticket-body, trace-check | records + fold items | `_graph.json`, sidecar edges | `ia` | unlinked evidence |
+| `bin/ia_render.py` | Generator (670 lines) | Home, Sidebar, indexes, publish-manifest, aliases, **artifact pages (v0.14.0)**: ticket/release/PR pages | inventory records, fold items, graph | `docs/.index/rendered/*` (incl. `tickets/`, `releases/`, `prs/`) | `ia`, `ia_graph` | reader plane staleness |
+| `bin/ia_graph.py` | Library (302 lines) | Traceability graph, link-pr overlay, ticket-body, trace-check, **adjacency projection (v0.14.0)**: `build_adjacency()`/`item_links()` | records + fold items | `_graph.json`, sidecar edges | `ia` | unlinked evidence |
 | `adapters/github/adapter` | Executable | GitHub translation via `gh` | verb + JSON | JSON/NDJSON, exit codes 0–5 | `gh` CLI | GitHub sync |
 | `adapters/fake/adapter` | Test double | Contract-faithful local tracker | verb + JSON | JSON, state file | stdlib | CI sync tests |
 | `hooks/pre-commit`, `pre-merge-commit` | Git hooks | Newline/schema/taxonomy/roadmap/ADR/IA gates | staged tree | pass/fail (+ IA warnings) | python3 | invariants unenforced locally |
@@ -486,7 +504,7 @@ merge); empty or pending → sleep and retry up to 24×300 s; all green → merg
 advisory print when `features.auto_merge_on_green: false` or `--advisory`);
 timeout → exit 4. "No gates reporting is not gates passing" (ADR-0003).
 
-## 8.7 IA pipeline (v0.13.0)
+## 8.7 IA pipeline (v0.13.0, extended v0.14.0)
 
 ```mermaid
 sequenceDiagram
@@ -527,6 +545,20 @@ sequenceDiagram
   missing plan/ticket/PR links (`--strict` at release).
 - **Seed** (`ia-graph --seed`): propose-only edges into gitignored
   `suggestions.jsonl` — never auto-mutates docs.
+- **Artifact pages (v0.14.0)**: `render_all()` additionally loops every fold
+  item and every `release`/`pr` graph node, calling `ia_graph.build_adjacency()`
+  once per pass and `item_links()` per entity — one shared traversal instead of
+  each renderer re-walking the edge list. Ticket pages
+  (`render_item_page()`) show own description/status, upward hierarchy to the
+  epic, downward children with a done/total progress rollup, linked PRs, and
+  linked release; release pages (`render_release_page()`) derive a Change Log
+  from milestone-tagged closed items plus their PR edges — **not** a
+  `CHANGELOG.md` parser, so the hand-authored changelog stays untouched; PR
+  pages (`render_pr_page()`) show linked tickets and related release, with
+  changed-files/CI/review status rendered literally as "not tracked" (no
+  `gh pr view` call exists in this codebase yet — #138). `build_manifest()`
+  grew a second loop keyed off the `tickets/`, `releases/`, `prs/` filename
+  prefixes so a future entity type needs only a new prefix, not a new loop.
 
 # 9. Complex Business Logic
 
@@ -710,7 +742,7 @@ so `--viz none` costs nothing; `adr.validate` is a **deliberate copy** of
 `schema/doc.schema.json` + `schema/entity.schema.json`
 (`tests/test_ia.py — TestSchemaSync`). `plugin/scripts/` mirrors `bin/` and
 `hooks/`; `tests/test_plugin.py` guards the mirror and the version lockstep
-(`bin/worklog` line 32: `VERSION = "0.13.0"`).
+(`bin/worklog` line 32: `VERSION = "0.14.0"`).
 
 # 13. Class-by-Class Design
 
@@ -739,7 +771,7 @@ reason as the event dicts.
 # 14. API Design
 
 The CLI **is** the API. Global flags: `--actor` (defaults to `$USER`),
-`--version` (`worklog 0.13.0`). All log writes go through `append()` — a single
+`--version` (`worklog 0.14.0`). All log writes go through `append()` — a single
 `O_APPEND` write, newline-terminated, self-healing a missing prior newline.
 
 | Subcommand | Purpose | Key arguments | Writes | Notable exits |
@@ -770,6 +802,7 @@ The CLI **is** the API. Global flags: `--actor` (defaults to `$USER`),
 | `ia-index` | normalize → inventory → render | — | all of the above | — |
 | `ia-graph` | build traceability graph | `--seed` (propose-only) | `_graph.json` or suggestions.jsonl | — |
 | `ticket-body <item>` | rich issue body projection | — | stdout only | unknown item |
+| `ia-ticket <item>` | preview a generated ticket page (v0.14.0) | — | stdout only | unknown item |
 | `link-pr <item>` | overlay PR/commit edge | `--pr` / `--commit` | item sidecar under `docs/.index/item/` | validation error |
 | `trace-check` | unlinked-evidence report | `--strict` | none | strict exits 1 if gaps |
 
@@ -950,8 +983,11 @@ There is no deployed service. "Deployment" is three widening circles, Confirmed:
    01KY6037BN).
 2. **Claude Code plugin** — `plugin/` packages skills, `/worklog:*` commands,
    hook wiring (`plugin/hooks/hooks.json`), and canonical script copies; version
-   `0.13.0` in `plugin/.claude-plugin/plugin.json` locked to `bin/worklog VERSION`
-   by `tests/test_plugin.py`. MIT LICENSE shipped.
+   `0.14.0` in `plugin/.claude-plugin/plugin.json` locked to `bin/worklog VERSION`
+   by `tests/test_plugin.py`. MIT LICENSE shipped. **Drift (Confirmed):**
+   `README.md`'s repo-layout table still labels this row "v0.13.0" — stale by
+   one release; harmless (cosmetic), tracked in the code walkthrough's Gaps
+   section rather than fixed here (this document is generated, not hand-patched).
 3. **CI** — `worklog.yml` (invariants job re-runs the pre-commit script, then
    unit + integration suites; coverage job with subprocess-aware `.pth` hook and
    `--fail-under=80`) and `compact.yml` (nightly, main-only, own commit,
@@ -1030,6 +1066,9 @@ worklog ia-render`.
 | Spec/CLI drift on sync scopes | §10.5 flags lack CLI surface | confirmed | low | §34 |
 | IA gates still warn-only | Phase 5 not shipped | confirmed | medium | promote to hard fail in Phase 5 (#98) |
 | Schema constant mirrors | doc/entity schemas duplicated in `ia.py` | — | low | `TestSchemaSync` pins equivalence |
+| PR pages show no live metadata | files-changed/CI/review always "not tracked" | confirmed | low | filed follow-up #138 (`worklog pr-sync`), deliberately deferred |
+| `close`/`update` don't resolve ID prefixes | a short valid prefix silently creates an orphan instead of resolving (only `reopen` does prefix match) | confirmed | medium | filed #123, found while building artifact pages, not yet fixed |
+| `banner()` mislabels frozen "current" docs | reader-plane banner shows every frozen doc whose page is titled "current" as a status report regardless of `doc_type` | confirmed | low | filed #137, verified on 12/14 published plan pages, not yet fixed |
 
 # 32. Implementation Plan (extension roadmap)
 
@@ -1039,16 +1078,25 @@ items and in-code TODOs):
 1. **Phase 5 IA** (item #98 / 01KY5G9ZW0RABXWHEMEP1FAV2G): promote IA gates to
    hard fail; platform render adapters (GitLab/ADO/Confluence); `/worklog:find`
    + glossary.
-2. **Configurable work-item field model** (#108 / 01KY5NE0ZYGBWG44N0KPEBFCZ8):
+2. **`worklog pr-sync`** (#138): the artifact-pages follow-up — one `gh pr view`
+   call per PR, written via `ia.write_sidecar("pr/<num>", …)`, kept outside
+   `render_all()` to preserve the network-free render invariant.
+3. **Fix ID-prefix resolution on `close`/`update`** (#123): reuse the prefix
+   match `reopen` already does, so a short valid prefix never silently creates
+   an orphan.
+4. **Fix `banner()` doc_type mislabeling** (#137): frozen "current"-titled pages
+   render as status reports regardless of actual `doc_type`.
+5. **Configurable work-item field model** (#108 / 01KY5NE0ZYGBWG44N0KPEBFCZ8):
    optional fields (estimate, risk, effort, value, confidence, owner, due_date,
    acceptance_criteria, blocked_by/blocks) behind `work_item_fields` config.
-3. **Label sync via add/del** on pull (marked future work in `pull()`).
-4. **Remote-origin ticket creation** on pull (drift-note today).
-5. **Spec §17 open questions** that gate features: multi-repo aggregation (Q5),
+6. **Label sync via add/del** on pull (marked future work in `pull()`).
+7. **Remote-origin ticket creation** on pull (drift-note today).
+8. **Spec §17 open questions** that gate features: multi-repo aggregation (Q5),
    superseded-plan unpublishing (Q7).
 
-Critical path: Phase 5 hard-fail should land before large teams depend on IA
-banners; field model is independent of IA.
+Critical path: the two found-while-building bugs (#123, #137) are small and
+correctness-affecting — fix before the next release; Phase 5 hard-fail should
+land before large teams depend on IA banners; field model is independent of IA.
 
 # 33. Requirement-to-Design Traceability
 
@@ -1106,6 +1154,27 @@ data flow; §8.2 plan-capture sequence; §8.3 sync sequence; §8.7 IA pipeline;
 3 not-found (re-push next run) · 4 transient (retry ×3) · 5 remote conflict
 (record) · 1 other (drift, continue).
 
+**v0.14.0 release highlights (Confirmed against changelog / plan / code):**
+
+- Artifact pages (plan `docs/plans/2026-07-24-artifact-pages.md`): one
+  generated page per work item (`Ticket-<ULID>`), release (`Release-<tag>`),
+  and PR (`PR-<num>`), reusing the existing graph edges rather than adding
+  stored fields.
+- `ia_graph.build_adjacency()` / `item_links()`: one shared forward/backward
+  edge projection used by every new renderer instead of each re-walking
+  `graph["edges"]`.
+- Release pages carry a graph-derived Change Log (milestone-tagged closed
+  items + their linked PRs) — a separate, always-accurate, mechanical list;
+  `CHANGELOG.md` itself stays untouched, human-authored prose.
+- New `worklog ia-ticket <ULID>` preview subcommand.
+- Published-page manifest grew from 51 to 258 entries.
+- Two bugs found while building this, filed but not yet fixed: `close`/
+  `update` don't resolve item-id prefixes the way `reopen` does (#123);
+  `banner()` mislabels frozen "current"-titled docs as status reports
+  regardless of `doc_type` (#137).
+- Live PR metadata (files changed, review/CI status) deliberately deferred to
+  a filed follow-up, `worklog pr-sync` (#138) — not built this release.
+
 **v0.13.0 release highlights (Confirmed against changelog / plans / code):**
 
 - IA Phases 0–4: schema, inventory, normalize, reader plane, release/plan wiring,
@@ -1140,11 +1209,14 @@ data flow; §8.2 plan-capture sequence; §8.3 sync sequence; §8.7 IA pipeline;
 **Top architectural risks:** (1) the hosted-platform union-merge gap;
 (2) compaction as the single rewriting operation — well-gated, but the one
 place state loss is possible; (3) IA gates still warn-only until Phase 5;
-(4) labels and remote-origin tickets still don't pull (deliberate read-safety).
+(4) labels and remote-origin tickets still don't pull (deliberate read-safety);
+(5) two correctness bugs found while building artifact pages and not yet fixed —
+ID-prefix resolution on `close`/`update` (#123) and banner mislabeling (#137).
 
 **Immediate decisions required:** Phase 5 hard-fail timing; amend spec §10.5 to
 the shipped sync flags or schedule the flags (Open Question 5); decide ADO
-adapter timing given the recorded caveats.
+adapter timing given the recorded caveats; prioritize #123/#137 fixes against
+the next release.
 
 **Recommended implementation order:** §32 items 1→2→3→4.
 

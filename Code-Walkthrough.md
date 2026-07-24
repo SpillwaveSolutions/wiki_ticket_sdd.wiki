@@ -1,4 +1,4 @@
-> **Current** — this is the living version; regenerated at 2026-07-23T23:18:17Z. Historical snapshots are linked from [[Index-Releases]].
+> **Current** — this is the living version; regenerated at 2026-07-24T17:30:00Z. Historical snapshots are linked from [[Index-Releases]].
 
 # Worklog — Code Walkthrough
 
@@ -22,7 +22,7 @@ Directory map:
 
 | Path | What lives there and why |
 |---|---|
-| `bin/worklog` | The CLI and the **only** writer of `.work/*.jsonl` (1171 lines). |
+| `bin/worklog` | The CLI and the **only** writer of `.work/*.jsonl` (1189 lines). |
 | `bin/fold.py` | The only code allowed to decide what the log *means*. |
 | `bin/ulid.py` | IDs. Includes the deterministic form that makes ingest idempotent across clones. |
 | `bin/canonical.py` | THE canonical hash (sync change detection). 34 lines, high blast radius. |
@@ -31,8 +31,8 @@ Directory map:
 | `bin/render_roadmap.py`, `bin/viz_mermaid.py` | Byte-deterministic roadmap + diagrams. |
 | `bin/plan_capture.py`, `bin/adr.py` | Pure helpers: plan parsing, ADR tooling. |
 | `bin/ia.py` | wiki_key, truth_state, inventory, normalize, sidecars (IA foundation). |
-| `bin/ia_render.py` | Reader plane: Home, Sidebar, indexes, publish-manifest, aliases. |
-| `bin/ia_graph.py` | Traceability graph, link-pr, ticket-body, trace-check. |
+| `bin/ia_render.py` | Reader plane: Home, Sidebar, indexes, publish-manifest, aliases, and (v0.14.0) ticket/release/PR artifact pages (670 lines). |
+| `bin/ia_graph.py` | Traceability graph, link-pr, ticket-body, trace-check, and (v0.14.0) `build_adjacency()`/`item_links()` (302 lines). |
 | `.work/` | The log (`todo.jsonl`, `done.jsonl`), `config.yml`, ledgers. |
 | `docs/.index/` | Generated IA plane (committed, regenerate-and-diff). |
 | `adapters/` | `github` (worked example), `fake` (CI double), authoring rules. |
@@ -120,7 +120,7 @@ fail: an oversized body exits before the write; everything else is one atomic
 `write()`. Why it is written this way: the self-heal (`lseek -1; read 1`) repairs
 a hand-edited file missing its trailing newline — without it, `O_APPEND` would
 fuse two events into one unparseable line and lose both (spec §8.2). `MAX_BODY =
-2048` (line 31) is "derived from PIPE_BUF … Not a setting." `VERSION = "0.13.0"`
+2048` (line 31) is "derived from PIPE_BUF … Not a setting." `VERSION = "0.14.0"`
 (line 32) is lockstepped with the plugin by `tests/test_plugin.py`.
 
 ### 2.2 The read path: `fold()` decides what the log means
@@ -357,6 +357,68 @@ entities (`item` today) live in `schema/entity.schema.json`. Both are mirrored i
 equivalence and asserts the two enums are disjoint so items never pretend to be
 documents (#111).
 
+### 2.10 Artifact pages (v0.14.0): one page per item, PR, release
+
+`docs/plans/2026-07-24-artifact-pages.md`. Two graph nodes existed since the
+Phase-4 traceability graph shipped — `pr/<num>` and `release/<tag>` stubs with
+no page of their own. This release gives every work item, PR, and release a
+generated wiki page, reusing graph edges instead of adding stored fields.
+
+**One shared traversal.** `ia_graph.build_adjacency(graph)` builds the
+forward/backward edge maps once per render pass; `item_links(iid, fwd, back)`
+projects parent/children/PRs/release for one item from those maps:
+
+```python
+def item_links(iid, fwd, back):
+    key = item_key(iid)
+    parent = next((to for typ, to in fwd.get(key, []) if typ == "belongs-to"),
+                  None)
+    children = sorted(to for typ, to in back.get(key, []) if typ == "contains")
+    prs = sorted(to for typ, to in fwd.get(key, []) if typ == "lands-in")
+    release = next((to for typ, to in fwd.get(key, [])
+                    if typ == "targets" and to.startswith("release/")), None)
+    return {"parent": parent, "children": children, "prs": prs,
+            "release": release}
+```
+— `bin/ia_graph.py — item_links(), build_adjacency()`
+
+Every one of the three new renderers calls this — "not four near-duplicates"
+was a design decision in the plan (`render_item_page()` branches by level
+instead of shipping separate story/epic/task renderers).
+
+**Ticket pages** (`ia_render.render_item_page()`): title, level/kind/status
+badge, a one-line summary derived at render time from the body's first
+sentence (`one_line_summary()` — never cached, keeping the module's
+byte-determinism), an upward `## Hierarchy` walk to the root
+(`_upward_chain()`, cycle-safe via a `seen` set), a downward `## Subtasks` /
+`## Children` list with a `done/total` progress rollup, `## Linked PRs`, and
+`## Release`. `worklog ia-ticket <ULID>` (`cmd_ia_ticket`, `bin/worklog`)
+previews one page without a full render pass — builds the graph, calls
+`build_adjacency()`, and writes `render_item_page()`'s output to stdout.
+
+**Release pages** (`render_release_page()`): the Change Log is
+milestone-tagged closed items plus their linked PRs, walked straight off the
+graph — *not* a `CHANGELOG.md` parser. `CHANGELOG.md` stays human-authored
+prose; the page's Change Log is a separate, mechanical, always-accurate list
+(the plan is explicit that building a changelog-parsing engine would be a
+fragile addition this project avoids). Also renders a `## Release Tree`
+(`_release_tree()` — a lighter nested list than `viz_mermaid.hierarchy()`,
+which only covers *open* items, a different "what's left" use case), Related
+PRs, Related Tickets, and Dependencies & Risks.
+
+**PR pages** (`render_pr_page()`): linked tickets via reverse `lands-in`
+edges, related releases/epics via `item_links()` on each linked ticket.
+Changed-files and CI/review status render literally as `"not tracked"` — no
+code in this repository calls `gh pr view` today, and the plan defers that
+integration to a separate follow-up item (`worklog pr-sync`, filed as #138,
+not built this release) rather than silently shipping a page that implies
+data exists.
+
+**Manifest growth.** `build_manifest()` gained a second loop keyed off the
+`tickets/`, `releases/`, `prs/` filename prefix in the rendered-pages dict —
+a new entity type needs one new prefix branch, not a new loop. The
+published-page manifest grew from 51 entries to 258.
+
 ## 3. Load-bearing invariants
 
 | # | Invariant | Enforced at | Broken means |
@@ -376,6 +438,7 @@ documents (#111).
 | 13 | Merges happen only on all-green gates | `merge-when-green.sh` | broken main, agent-speed |
 | 14 | IA index artifacts are pure functions of committed files | no wall clock in inventory/render/graph writers; freshness `--check` | regenerate-and-diff gates become flaky |
 | 15 | Doc types and entity types are disjoint | `TestSchemaSync.test_doc_and_entity_types_are_disjoint` | inventory/graph validation confuses items with pages |
+| 16 | Artifact-page hierarchy/PR/release links are derived at render time, never stored on the item or a sidecar | `ia_graph.item_links()` reads `graph["edges"]` only | a cached copy would drift from the graph, the exact second-source-of-truth problem sidecars were built to avoid |
 
 ## 4. Tests as executable specification
 
@@ -441,6 +504,24 @@ non-zero gaps without process failure; `--strict` exits 1.
 **`tests/test_ia.py — TestGraph.test_seed_edges_propose_only_and_deduped`.** Seed
 writes suggestions only; never edits docs; dedupes re-proposals.
 
+**`tests/test_ia.py — TestArtifactPages.test_ticket_page_hierarchy_and_progress`
+(v0.14.0).** Builds a real epic→task→subtask chain, closes the subtask, and
+asserts the epic page's `## Children` section, the task page's `## Hierarchy`
+and `## Subtasks` sections, and the `Progress: 1/1 done` rollup — the
+strongest proof that `item_links()` + `_upward_chain()` compose correctly
+across three levels.
+
+**`tests/test_ia.py — TestArtifactPages.test_release_page_change_log_is_graph_derived`.**
+Closes an item tagged with a milestone, renders, and asserts the release
+page's Change Log contains the item's title — proves the Change Log is
+graph-derived, not a `CHANGELOG.md` parse.
+
+**`tests/test_ia.py — TestArtifactPages.test_manifest_grows_with_items_releases_prs`.**
+Closes an item, links a PR, renders, and asserts `item/`, `release/`, and
+`pr/` wiki_keys all appear in the manifest with the right cardinality — proves
+`build_manifest()`'s new prefix-keyed loop actually fires for every entity
+type, not just documents.
+
 ## 5. Junior engineer orientation
 
 **Five things to internalize:**
@@ -469,7 +550,10 @@ test suite); roadmap presentation → `render_roadmap.py`/`viz_mermaid.py` (keep
 byte-determinism — no wall clocks); a new tracker → copy
 `adapters/github/adapter`, keep it dumb, then `worklog adapter check`; policy →
 `CLAUDE.md` prose backed by a hook if it must always hold; doc identity /
-navigation → `ia.py` / `ia_render.py` / `ia_graph.py` + `test_ia.py`.
+navigation → `ia.py` / `ia_render.py` / `ia_graph.py` + `test_ia.py`; a new
+artifact-page entity type (v0.14.0 pattern) → add a `render_<x>_page()` in
+`ia_render.py` that consumes `ia_graph.item_links()`, wire it into
+`render_all()`'s loop, and add one prefix branch to `build_manifest()`.
 
 **Risky files:** `bin/canonical.py` (any change churns every clone's hashes —
 the file says "Don't."); `bin/fold.py` (every command's notion of truth);
@@ -486,22 +570,47 @@ compaction, and frozen-doc immutability (use sidecars).
 
 Confirmed facts unless labeled otherwise.
 
-Closed in prior releases and still closed at v0.13.0: dispatcher
+Closed in prior releases and still closed at v0.14.0: dispatcher
 `INGEST_FIELDS` carries taxonomy; `worklog reopen` exists; `conflict_policy` is
 `report` only; dirty-close pushes final shape before close; `TestResolve`
 exercises the resolve CLI.
 
-**Shipped in v0.13.0 (were gaps or plans at v0.12.1):**
+**Shipped in v0.14.0 (were gaps or plans at v0.13.0):**
 
-- IA content model Phases 0–4: `wiki_key`, `truth_state`, inventory, normalize,
-  reader plane, graph, `link-pr`, `trace-check`, rich `ticket-body`.
-- Schema split documents vs entities (`doc.schema.json` / `entity.schema.json`).
-- Compaction closed-orphan verify fix.
-- Wiki frontmatter strip at publish; readable ticket bodies.
-- Plan-capture / release flows wire `ia-index`.
-- Init scaffold installs IA modules; MIT LICENSE.
+- Artifact pages: ticket/release/PR pages generated from existing graph edges
+  (`render_item_page()`, `render_release_page()`, `render_pr_page()`),
+  `ia_graph.build_adjacency()`/`item_links()`, `worklog ia-ticket` preview.
+- `build_manifest()` grows a second, prefix-keyed loop for items/releases/PRs;
+  published-page manifest 51 → 258 entries.
 
-**Still open / drift:**
+**New in v0.14.0 (found while building artifact pages, not yet fixed — filed):**
+
+1. **`close`/`update` don't resolve item-id prefixes** (#123). `reopen` does
+   prefix matching on the item id; `close` and `update` do not — a short but
+   valid prefix silently creates a new orphan item rather than resolving to
+   the intended one. **Confirmed** as filed drift, not fixed in this release.
+2. **`banner()` mislabels frozen "current"-titled docs as status reports**
+   (#137), regardless of actual `doc_type`. Verified live on 12 of 14
+   published plan pages. **Confirmed** as filed drift, not fixed in this
+   release.
+3. **README.md repo-layout table says "v0.13.0"** on the `plugin/` row —
+   one release stale (`bin/worklog VERSION` is `"0.14.0"`, locked to
+   `plugin/.claude-plugin/plugin.json` by `tests/test_plugin.py`, but README
+   prose isn't part of that lockstep test). Cosmetic; not filed as a ticket,
+   noted here as doc drift.
+4. **`docs/user_guide/cli-reference.md`'s new "Information architecture (IA)
+   commands" section documents `wiki-key`, `ia-normalize`, `ia-inventory`,
+   `ia-render`/`ia-manifest`, `ia-index`, `ia-graph`, `link-pr`,
+   `ticket-body`, `trace-check` — but not the new `ia-ticket` subcommand.**
+   Confirmed by grep; the CLI reference has not caught up with `bin/worklog`
+   for this one command.
+5. **`worklog sync --pull` cannot bootstrap a cursor-less pull** (item
+   01KYAGZ8, filed but not yet worked): the adapter's `pull` verb requires
+   `--since`, which a first-ever pull has none of. Not exercised by this
+   walkthrough's citations; flagged from the roadmap snapshot for release
+   readers.
+
+**Still open / drift, carried from v0.13.0 and earlier:**
 
 1. **Spec §10.5 sync surface ≠ shipped CLI.** Spec documents
    `--scope active|all`, `--report`, `--apply`; CLI ships `--dry-run`, `--keys`,
@@ -528,8 +637,12 @@ exercises the resolve CLI.
    shipped.
 10. **UI work** was moved to `wiki_ticket_sdd_ui` and cancelled here — do not
     look for UI code in this repo.
+11. **Live PR metadata** (files changed, review/CI status) deliberately
+    deferred to a filed follow-up, `worklog pr-sync` (#138) — no `gh pr view`
+    call exists anywhere in this repo; PR pages render "not tracked" by
+    design, not by oversight.
 
 Final check against the code: every flow above was walked at commit
-`06e78087198b033e4b085f58acb215fccdea9cf4` (tag v0.13.0 lineage on main); all
+`313b7cd8d903a2aed1115df37bd2002abdd1839d` (tag v0.14.0 on main); all
 citations are to that tree. Dated freeze pairs for this release pin
-`git_hash` to the annotated tag commit `486179207e8cf82d785cd159f92b1e1f6f88092c`.
+`git_hash` to this same commit.
