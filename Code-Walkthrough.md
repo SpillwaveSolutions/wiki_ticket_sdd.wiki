@@ -1,4 +1,4 @@
-> **Current** — this is the living version; regenerated at 2026-07-24T17:30:00Z. Historical snapshots are linked from [[Index-Releases]].
+> **Current** — this is the living version; regenerated at 2026-07-25T04:06:56Z. Historical snapshots are linked from [[Index-Releases]].
 
 # Worklog — Code Walkthrough
 
@@ -36,7 +36,7 @@ Directory map:
 | `.work/` | The log (`todo.jsonl`, `done.jsonl`), `config.yml`, ledgers. |
 | `docs/.index/` | Generated IA plane (committed, regenerate-and-diff). |
 | `adapters/` | `github` (worked example), `fake` (CI double), authoring rules. |
-| `hooks/` | git pre-commit/pre-merge-commit + four Claude Code hooks. |
+| `hooks/` | git pre-commit/pre-merge-commit/commit-msg (v0.15.0) + four Claude Code hooks. |
 | `plugin/` | Claude Code packaging; `plugin/scripts/` mirrors `bin/` + `hooks/`. |
 | `schema/` | `capabilities`, `adapter-io`, `adr`, `doc`, `entity` JSON schemas. |
 | `tests/` | 19 stdlib-unittest suites; the executable spec (includes `test_ia.py`). |
@@ -120,7 +120,7 @@ fail: an oversized body exits before the write; everything else is one atomic
 `write()`. Why it is written this way: the self-heal (`lseek -1; read 1`) repairs
 a hand-edited file missing its trailing newline — without it, `O_APPEND` would
 fuse two events into one unparseable line and lose both (spec §8.2). `MAX_BODY =
-2048` (line 31) is "derived from PIPE_BUF … Not a setting." `VERSION = "0.14.0"`
+2048` (line 31) is "derived from PIPE_BUF … Not a setting." `VERSION = "0.15.0"`
 (line 32) is lockstepped with the plugin by `tests/test_plugin.py`.
 
 ### 2.2 The read path: `fold()` decides what the log means
@@ -263,11 +263,18 @@ Claude Code hooks (wired by `plugin/hooks/hooks.json`):
 `session-doctor.sh` reports missing policy blocks, unarmed hooks, or plugin
 version skew, read-only.
 
-CI (`worklog.yml`) re-runs the pre-commit script verbatim — "A dev can
-`--no-verify` past the local hook; not this" — then unit, integration, and a
-subprocess-aware coverage gate (`--fail-under=80`). `merge-when-green.sh` polls
-`gh pr checks` and merges only on all-green; empty check output counts as
-pending, and 24 failed polls exit 4 (ADR-0003).
+CI (`worklog.yml`) re-runs the pre-commit script verbatim (as
+`WORKLOG_SKIP_BRANCH_GUARD=1 hooks/pre-commit` since v0.15.0 — the checkout
+runs with no commit in flight, and the branch guard only makes sense for an
+actual `git commit`) — "A dev can `--no-verify` past the local hook; not
+this" — then unit, integration, and a subprocess-aware coverage gate
+(`--fail-under=80`). A new PR-scoped step (v0.15.0) walks
+`git rev-list --no-merges base..HEAD` through `hooks/commit-msg` for every
+non-merge commit on the PR, requiring `fetch-depth: 0` on the checkout since
+`commit-msg`'s own `MERGE_HEAD` check has nothing to read post-hoc in a CI
+clone. `merge-when-green.sh` polls `gh pr checks` and merges only on
+all-green; empty check output counts as pending, and 24 failed polls exit 4
+(ADR-0003).
 
 Pre-commit also runs **IA gates at WARN level** (plan ia-content-model, migration
 0002) — soon hard fail:
@@ -419,6 +426,89 @@ data exists.
 a new entity type needs one new prefix branch, not a new loop. The
 published-page manifest grew from 51 entries to 258.
 
+### 2.11 Branch discipline (v0.15.0): pre-commit's branch guard + `hooks/commit-msg`
+
+`docs/plans/2026-07-25-branch-discipline-hooks.md`. Shipped after a real
+incident: local `main` drifted 13 commits ahead of `origin/main` for hours
+because every commit landed straight on `main`, while GitHub's nightly
+compaction bot pushed its own commit directly to `origin/main` in parallel —
+the divergence surfaced as a failed PR merge. Two new checks follow the
+existing hook philosophy ("hooks enforce invariants, not hope").
+
+**Branch guard** — a new block in `hooks/pre-commit`, inserted right after
+`fail()` is defined, before the `.work/*.jsonl` checks:
+
+```bash
+if [ -z "${WORKLOG_SKIP_BRANCH_GUARD:-}" ] && \
+   [ -z "${WORKLOG_MERGE_COMMIT:-}" ] && \
+   [ ! -f "$(git rev-parse --git-path MERGE_HEAD)" ]; then
+  branch=$(git symbolic-ref --quiet --short HEAD || true)
+  case "$branch" in
+    main|master)
+      fail "commits go on a branch, not '$branch' (main/master is pull-only). Run: git checkout -b <branch-name>, then commit there."
+      ;;
+  esac
+fi
+```
+— `hooks/pre-commit` (branch-guard block)
+
+Detached HEAD is allowed (`branch=""`). Two independent exemptions cover
+"this is a merge, not authored work": `WORKLOG_MERGE_COMMIT` — set by
+`hooks/pre-merge-commit` before it `exec`s into this script, because
+`MERGE_HEAD` is **empirically not yet on disk** at the point git invokes
+`pre-merge-commit` (it only appears between that hook running and
+`commit-msg` firing) — and `MERGE_HEAD` itself, present by the time a merge
+a hook rejected is resumed via a later plain `git commit`. A third variable,
+`WORKLOG_SKIP_BRANCH_GUARD`, is set only by non-commit callers running the
+script standalone with no commit in flight: `plugin/scripts/doctor.sh`'s
+health check, the CI invariants step, and two
+`tests/test_integration.py` "CI gate passes" assertions — all of which would
+otherwise false-positive on `main`. `hooks/pre-merge-commit` itself needed no
+changes — it's a one-line `exec` of `pre-commit`, and `MERGE_HEAD`/
+`WORKLOG_MERGE_COMMIT` already cover it.
+
+**`hooks/commit-msg`** — new hook, requires every non-merge commit message to
+reference a worklog item or ticket:
+
+```bash
+[ -f "$(git rev-parse --git-path MERGE_HEAD)" ] && exit 0
+
+python3 - "$1" <<'PY' || fail "commit message must reference a worklog item (26-char ULID) or a ticket (#123) -- see: worklog show <id>. Merge commits are exempt."
+import re, sys
+msg = open(sys.argv[1], encoding="utf-8").read()
+sys.exit(0 if (re.search(r'\b[0-9A-HJKMNP-TV-Z]{26}\b', msg) or
+               re.search(r'#\d+', msg)) else 1)
+PY
+```
+— `hooks/commit-msg`
+
+The ULID pattern matches `bin/ulid.py`'s Crockford base32 alphabet exactly.
+No exemption beyond merge commits (via `MERGE_HEAD`, same signal as the
+branch guard). Orthogonal check — applies on any branch, including feature
+branches.
+
+**Wiring.** `hooks/commit-msg` is mirrored byte-identical to
+`plugin/scripts/commit-msg`; `plugin/scripts/init.sh`'s hook-copy loop and CI
+workflow template both gained it; `uninstall.sh` removes it symmetrically;
+`doctor.sh` checks its existence/exec bit and now runs its own `pre-commit`
+invocation with `WORKLOG_SKIP_BRANCH_GUARD=1`; `tests/test_plugin.py`'s
+`CANON` list includes it so `TestCanonSync` still guards the mirror. Both
+hooks hard-fail immediately — no warn-only rollout period, unlike the IA
+gates above.
+
+**Release skill.** `plugin/skills/release/SKILL.md` §3's "direct-commit
+repos: commit on the default branch" mode is removed — dead once the branch
+guard ships everywhere; the skill now describes branch+PR landing only.
+
+**Test fixture fallout.** ~23 `commit_all()` calls in
+`tests/test_integration.py` and 3 raw `git commit` calls in
+`tests/test_plugin.py` mostly committed on `main` with no-reference
+messages — pure fixture plumbing. Pre-existing baseline commits got
+`no_verify=True`; commits meant to represent real authored work moved onto a
+branch (`Sandbox.branch()`) and picked up an item-ULID in the message,
+following the file's existing precedent for "not what this test is about"
+commits.
+
 ## 3. Load-bearing invariants
 
 | # | Invariant | Enforced at | Broken means |
@@ -439,6 +529,8 @@ published-page manifest grew from 51 entries to 258.
 | 14 | IA index artifacts are pure functions of committed files | no wall clock in inventory/render/graph writers; freshness `--check` | regenerate-and-diff gates become flaky |
 | 15 | Doc types and entity types are disjoint | `TestSchemaSync.test_doc_and_entity_types_are_disjoint` | inventory/graph validation confuses items with pages |
 | 16 | Artifact-page hierarchy/PR/release links are derived at render time, never stored on the item or a sidecar | `ia_graph.item_links()` reads `graph["edges"]` only | a cached copy would drift from the graph, the exact second-source-of-truth problem sidecars were built to avoid |
+| 17 | Every commit on `main`/`master` is a merge (`MERGE_HEAD`/`WORKLOG_MERGE_COMMIT`), never authored directly (v0.15.0) | `hooks/pre-commit` branch guard | local `main` and `origin/main` diverge silently until a failed merge surfaces it — the actual incident this hook exists for |
+| 18 | Every non-merge commit message references a worklog item ULID or a ticket number (v0.15.0) | `hooks/commit-msg` | work is untraceable to a plan or ticket after the fact |
 
 ## 4. Tests as executable specification
 
@@ -522,6 +614,17 @@ Closes an item, links a PR, renders, and asserts `item/`, `release/`, and
 `build_manifest()`'s new prefix-keyed loop actually fires for every entity
 type, not just documents.
 
+**`tests/test_integration.py — TestBranchGuard`** (v0.15.0). Three cases:
+committing on `main` with no branch is rejected with a "pull-only" message;
+committing on a feature branch succeeds; merging a feature branch onto
+`main` — the exact incident scenario — is allowed even though it lands a
+commit directly on `main`. Rule proved: the guard blocks authored commits on
+`main`, not merges.
+
+**`tests/test_integration.py — TestCommitMsgReference`** (v0.15.0). A commit
+message with neither a ULID nor a `#123` reference is rejected; one with
+either passes; a merge commit's message is exempt regardless of content.
+
 ## 5. Junior engineer orientation
 
 **Five things to internalize:**
@@ -570,10 +673,25 @@ compaction, and frozen-doc immutability (use sidecars).
 
 Confirmed facts unless labeled otherwise.
 
-Closed in prior releases and still closed at v0.14.0: dispatcher
+Closed in prior releases and still closed at v0.15.0: dispatcher
 `INGEST_FIELDS` carries taxonomy; `worklog reopen` exists; `conflict_policy` is
 `report` only; dirty-close pushes final shape before close; `TestResolve`
 exercises the resolve CLI.
+
+**Shipped in v0.15.0 (were gaps or plans at v0.14.0):**
+
+- Branch discipline: `hooks/pre-commit` branch guard (refuses authored
+  commits on `main`/`master`) and new `hooks/commit-msg` (requires a ULID or
+  ticket reference), both hard-fail immediately with no warn period. Wired
+  into `init.sh`/`uninstall.sh`/`doctor.sh`/`tests/test_plugin.py` CANON and
+  a new CI PR-scoped commit-message check.
+- `plugin/skills/release/SKILL.md`'s dead "direct-commit repos" mode removed.
+
+**New in v0.15.0 (found while shipping branch discipline, not yet fixed — filed):**
+
+None found and filed this release — the plan's own verification checklist
+(full suite green, `TestCanonSync`, manual incident-scenario replay, `worklog
+doctor` still healthy on `main`) was walked without surfacing new drift.
 
 **Shipped in v0.14.0 (were gaps or plans at v0.13.0):**
 
@@ -643,6 +761,6 @@ exercises the resolve CLI.
     design, not by oversight.
 
 Final check against the code: every flow above was walked at commit
-`313b7cd8d903a2aed1115df37bd2002abdd1839d` (tag v0.14.0 on main); all
+`2e8cfe27d90d9cacf8335698caa40c493b48bf59` (tag v0.15.0 on main); all
 citations are to that tree. Dated freeze pairs for this release pin
 `git_hash` to this same commit.

@@ -1,11 +1,11 @@
-> **Current** — this is the living version; regenerated at 2026-07-24T17:30:00Z. Historical snapshots are linked from [[Index-Releases]].
+> **Current** — this is the living version; regenerated at 2026-07-25T04:06:56Z. Historical snapshots are linked from [[Index-Releases]].
 
 # Worklog — Software Design Document
 
 # 1. Document Overview
 
 **Purpose.** Describe the design of *worklog*, a local-first, git-native work-tracking
-layer for agentic coding, as actually implemented in this repository at v0.14.0.
+layer for agentic coding, as actually implemented in this repository at v0.15.0.
 
 **Audience.** Junior developers who need implementation-level guidance; project
 managers who need scope, dependencies, risks, and behavior.
@@ -124,6 +124,7 @@ Functional requirements (Confirmed, from spec §2 and the implementation):
 | R12 | ADRs with once-written bodies and supersede chains | `bin/adr.py`, `worklog adr new|list|check` |
 | R13 | Green-gates merging, never bypassed | `plugin/scripts/merge-when-green.sh`, ADR-0003 |
 | R14 | IA content model: wiki_key, truth_state, inventory, reader plane, traceability | `bin/ia.py`, `ia_render.py`, `ia_graph.py`; plan `docs/plans/2026-07-22-ia-content-model.md`; migration 0002 |
+| R15 | Branch discipline: commits never land directly on main/master; every commit message references a worklog item or ticket | `hooks/pre-commit` branch-guard block, `hooks/commit-msg`; plan `docs/plans/2026-07-25-branch-discipline-hooks.md` |
 
 Non-functional: no runtime dependencies beyond Python 3 + git; appends atomic under
 `PIPE_BUF` (body capped at `MAX_BODY = 2048`, `bin/worklog` line 31); corrupt input
@@ -336,6 +337,7 @@ Decisions not (yet) in ADRs, recorded in plans/spec:
 | Hooks, not hope | "A CLAUDE.md instruction holds maybe 80% of the time. A hook holds 100%." | spec §12; `hooks/exit-plan-capture.sh` |
 | Sidecars over frozen-doc rewrite | Would otherwise violate §15.8/§15.9 | `ia.is_frozen()`, `ia.normalize()` |
 | IA gates warn-only until Phase 5 | Soft rollout before hard-fail | `hooks/pre-commit` IA block comments |
+| Branch guard + commit-msg hard-fail immediately, no warn period (v0.15.0) | A real incident (13 commits authored straight onto `main`, diverging from `origin/main` for hours) — "hooks enforce invariants, not hope"; `MERGE_HEAD` exempts reconciliation merges, `WORKLOG_SKIP_BRANCH_GUARD` exempts the three non-commit callers (doctor, CI backstop, integration-test assertions) | `hooks/pre-commit` branch-guard block; `hooks/commit-msg`; plan `docs/plans/2026-07-25-branch-discipline-hooks.md` |
 
 Conditions to revisit: a Lamport counter if clock-skew LWW ever bites (spec §16);
 `external` as an array if multi-tracker is needed; Phase 5 hard-fail promotion
@@ -360,7 +362,7 @@ and platform render adapters (open item #98).
 | `bin/ia_graph.py` | Library (302 lines) | Traceability graph, link-pr overlay, ticket-body, trace-check, **adjacency projection (v0.14.0)**: `build_adjacency()`/`item_links()` | records + fold items | `_graph.json`, sidecar edges | `ia` | unlinked evidence |
 | `adapters/github/adapter` | Executable | GitHub translation via `gh` | verb + JSON | JSON/NDJSON, exit codes 0–5 | `gh` CLI | GitHub sync |
 | `adapters/fake/adapter` | Test double | Contract-faithful local tracker | verb + JSON | JSON, state file | stdlib | CI sync tests |
-| `hooks/pre-commit`, `pre-merge-commit` | Git hooks | Newline/schema/taxonomy/roadmap/ADR/IA gates | staged tree | pass/fail (+ IA warnings) | python3 | invariants unenforced locally |
+| `hooks/pre-commit`, `pre-merge-commit`, `commit-msg` (v0.15.0) | Git hooks | Newline/schema/taxonomy/roadmap/ADR/IA gates, **branch guard + work-reference gate (v0.15.0)** | staged tree, branch name, commit message | pass/fail (+ IA warnings) | python3 | invariants unenforced locally; commits can drift onto main untraceably |
 | `hooks/*.sh` (4) | Claude Code hooks | Session policy: capture, reminder, stop-gate, doctor | hook JSON | hook JSON | git, python3 | policy drift |
 | `plugin/` | Package | Skills, `/worklog:*` commands, hook wiring, script copies | — | — | mirrors `bin/`, `hooks/` | plugin installs |
 | `.github/workflows/worklog.yml` | CI | Invariants + tests + coverage ≥80% | push/PR | pass/fail | python3, coverage | merge gate |
@@ -742,7 +744,7 @@ so `--viz none` costs nothing; `adr.validate` is a **deliberate copy** of
 `schema/doc.schema.json` + `schema/entity.schema.json`
 (`tests/test_ia.py — TestSchemaSync`). `plugin/scripts/` mirrors `bin/` and
 `hooks/`; `tests/test_plugin.py` guards the mirror and the version lockstep
-(`bin/worklog` line 32: `VERSION = "0.14.0"`).
+(`bin/worklog` line 32: `VERSION = "0.15.0"`).
 
 # 13. Class-by-Class Design
 
@@ -771,7 +773,7 @@ reason as the event dicts.
 # 14. API Design
 
 The CLI **is** the API. Global flags: `--actor` (defaults to `$USER`),
-`--version` (`worklog 0.14.0`). All log writes go through `append()` — a single
+`--version` (`worklog 0.15.0`). All log writes go through `append()` — a single
 `O_APPEND` write, newline-terminated, self-healing a missing prior newline.
 
 | Subcommand | Purpose | Key arguments | Writes | Notable exits |
@@ -983,15 +985,20 @@ There is no deployed service. "Deployment" is three widening circles, Confirmed:
    01KY6037BN).
 2. **Claude Code plugin** — `plugin/` packages skills, `/worklog:*` commands,
    hook wiring (`plugin/hooks/hooks.json`), and canonical script copies; version
-   `0.14.0` in `plugin/.claude-plugin/plugin.json` locked to `bin/worklog VERSION`
+   `0.15.0` in `plugin/.claude-plugin/plugin.json` locked to `bin/worklog VERSION`
    by `tests/test_plugin.py`. MIT LICENSE shipped. **Drift (Confirmed):**
-   `README.md`'s repo-layout table still labels this row "v0.13.0" — stale by
-   one release; harmless (cosmetic), tracked in the code walkthrough's Gaps
-   section rather than fixed here (this document is generated, not hand-patched).
-3. **CI** — `worklog.yml` (invariants job re-runs the pre-commit script, then
-   unit + integration suites; coverage job with subprocess-aware `.pth` hook and
-   `--fail-under=80`) and `compact.yml` (nightly, main-only, own commit,
-   `permissions: contents: write`).
+   `README.md`'s repo-layout table row was one release stale as of v0.14.0
+   (labeled "v0.13.0"); fixed to "v0.14.0" in this release's README edit but
+   now one release stale again against v0.15.0 — cosmetic, tracked in the
+   code walkthrough's Gaps section rather than fixed here (this document is
+   generated, not hand-patched).
+3. **CI** — `worklog.yml` (invariants job re-runs the pre-commit script with
+   `WORKLOG_SKIP_BRANCH_GUARD=1`, since the checkout runs with no commit in
+   flight; a PR-scoped step new in v0.15.0 walks
+   `git rev-list --no-merges base..HEAD` through `hooks/commit-msg`, requiring
+   `fetch-depth: 0`; then unit + integration suites; coverage job with
+   subprocess-aware `.pth` hook and `--fail-under=80`) and `compact.yml`
+   (nightly, main-only, own commit, `permissions: contents: write`).
 
 Rollback: git revert; `/worklog:uninstall` removes tooling but never data
 (README). Release flow: `release.sync_docs` lists the docs regenerated by
@@ -1116,6 +1123,7 @@ land before large teams depend on IA banners; field model is independent of IA.
 | R12 | ADR flow | `adr.py` | docs/adr/*.md | adr new/list/check | `test_adr` | hook + check exit 1 |
 | R13 | §8.6 | merge-when-green.sh | — | /worklog:merge | `test_merge_green` | loop exit codes |
 | R14 | §8.7 | `ia` / `ia_render` / `ia_graph` | docs/.index/* | ia-*, wiki-key, link-pr, trace-check, ticket-body | `test_ia` | pre-commit WARNING / trace |
+| R15 | commit | `hooks/pre-commit` branch guard, `hooks/commit-msg` | — (git-level gate, no store object) | `git commit` | `TestBranchGuard`, `TestCommitMsgReference` (`tests/test_integration.py`) | hook failure ("pull-only" / missing reference) |
 
 # 34. Open Questions and Decisions Needed
 
@@ -1153,6 +1161,43 @@ data flow; §8.2 plan-capture sequence; §8.3 sync sequence; §8.7 IA pipeline;
 **Exit-code catalog (adapter contract §3.6):** 0 success · 2 auth (abort) ·
 3 not-found (re-push next run) · 4 transient (retry ×3) · 5 remote conflict
 (record) · 1 other (drift, continue).
+
+**v0.15.0 release highlights (Confirmed against changelog / plan / code):**
+
+- Branch discipline (plan `docs/plans/2026-07-25-branch-discipline-hooks.md`),
+  shipped in response to a real incident: local `main` drifted 13 commits
+  ahead of `origin/main` for hours because every commit landed straight on
+  `main`.
+- New block in `hooks/pre-commit`: refuses `git commit` on `main`/`master`
+  outright ("main/master is pull-only"). Exempted via `MERGE_HEAD` (a
+  reconciliation merge already on disk) or the caller-set
+  `WORKLOG_MERGE_COMMIT` (set by `hooks/pre-merge-commit` before it `exec`s
+  into `pre-commit`, since `MERGE_HEAD` is empirically not yet on disk at
+  that point in git's own merge sequence) — either signal lets
+  `git merge origin/main` keep working while direct authored commits on
+  `main` are blocked.
+- New `hooks/commit-msg` hook: every non-merge commit message must contain a
+  26-char Crockford ULID or a `#123` ticket reference, or the commit is
+  refused.
+- `WORKLOG_SKIP_BRANCH_GUARD=1` added to the three non-commit callers of
+  `hooks/pre-commit` that would otherwise false-positive on `main` with no
+  commit in flight: `plugin/scripts/doctor.sh`'s health check, the CI
+  invariants step, and two `tests/test_integration.py` "CI gate passes"
+  assertions.
+- Wired into `plugin/scripts/init.sh` (hook-copy loop, CI template),
+  `uninstall.sh` (symmetric removal), `doctor.sh` (existence/exec check +
+  guarded invocation), and `tests/test_plugin.py`'s `CANON` list.
+- `.github/workflows/worklog.yml` gains a PR-scoped step walking
+  `git rev-list --no-merges base..HEAD` through `hooks/commit-msg`
+  (`fetch-depth: 0` now required for the checkout).
+- `plugin/skills/release/SKILL.md` §3's "direct-commit repos: commit on the
+  default branch" mode removed — dead once the branch guard ships; describes
+  branch+PR landing only.
+- New `TestBranchGuard` / `TestCommitMsgReference` test classes in
+  `tests/test_integration.py`; ~23 pre-existing `commit_all()` fixture calls
+  and 3 raw `git commit` calls in `tests/test_plugin.py` updated to either
+  `no_verify=True` (pure setup commits) or moved onto a branch with a
+  reference in the message.
 
 **v0.14.0 release highlights (Confirmed against changelog / plan / code):**
 
