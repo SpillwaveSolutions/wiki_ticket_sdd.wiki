@@ -4,6 +4,10 @@
 
 Ship the user-guide branch-discipline wording fix (PR #160, code-review finding) as plugin 0.15.1.
 
+## Linked PRs
+
+- [[PR-161]]
+
 ## Release
 
 - [[Release-v0.15.1]]
