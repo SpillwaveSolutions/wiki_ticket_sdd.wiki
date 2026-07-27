@@ -1,4 +1,4 @@
-> **Current** — this is the living version; regenerated at 2026-07-26T00:00:00Z. Historical snapshots are linked from [[Index-Releases]].
+> **Current** — this is the living version; regenerated at 2026-07-27T00:00:00Z. Historical snapshots are linked from [[Index-Releases]].
 
 # Worklog — Code Walkthrough
 
@@ -22,7 +22,7 @@ Directory map:
 
 | Path | What lives there and why |
 |---|---|
-| `bin/worklog` | The CLI and the **only** writer of `.work/*.jsonl` (1189 lines). |
+| `bin/worklog` | The CLI and the **only** writer of `.work/*.jsonl` (1206 lines). |
 | `bin/fold.py` | The only code allowed to decide what the log *means*. |
 | `bin/ulid.py` | IDs. Includes the deterministic form that makes ingest idempotent across clones. |
 | `bin/canonical.py` | THE canonical hash (sync change detection). 34 lines, high blast radius. |
@@ -174,10 +174,38 @@ drops them (`bin/compact.py` partition comment).
 `cmd_plan_capture()` (`bin/worklog`, lines 339+). It parses the draft with
 `plan_capture.parse_tasks()` — checkboxes under a `## Tasks` heading only, with
 the regex `TASK_RE` (`bin/plan_capture.py`) where a leading indent means
-"subtask of the task above". It refuses to overwrite an existing plan path
-(invariant 15.8), appends the epic create, then each task/subtask create, and
-finally writes the plan doc with front matter linking every item ID. Captured
-items get explicit `kind:feature`.
+"subtask of the task above". It refuses to recapture a slug that already has a
+plan (invariant 15.8), appends the epic create, then each task/subtask create,
+and finally writes the plan doc with front matter linking every item ID.
+Captured items get explicit `kind:feature`.
+
+**The guard is slug-scoped, not filename-scoped (v0.17.0, PR #198 + a
+same-day follow-up; `bin/worklog — cmd_plan_capture()`, lines ~344–367).**
+The original code checked only `os.path.exists(f"docs/plans/{date}-{slug}.md")`
+with `date` from `time.gmtime()` (UTC) — so it enforced "plans are never
+rewritten" only when the UTC date happened to match the plan's actual filename.
+A plan captured in the evening from a timezone behind UTC looks for
+*tomorrow's* UTC-dated path, finds nothing, and silently writes a duplicate:
+observed in a downstream repo on 2026-07-26 (a byte-identical duplicate plan
+plus 23 duplicate work items, caught by hand and rolled back — nothing had
+warned). The fix globbed `docs/plans/*-{slug}.md` across every date instead of
+one fixed path. That fix's own bare glob then matched by raw string suffix, not
+field boundary — a search for slug `migration` also matched an existing
+`2026-07-01-database-migration.md` (real slug `database-migration`), a
+false-positive refusal of a legitimately new, unrelated slug, caught in review
+before PR #198 merged. The shipped guard anchors on the fixed date shape:
+
+```python
+slug_re = re.compile(r"^\d{4}-\d{2}-\d{2}-%s\.md$" % re.escape(a.slug))
+existing = sorted(p for p in glob.glob("docs/plans/*.md")
+                  if slug_re.match(os.path.basename(p)))
+```
+
+Two regression tests pin both failure modes
+(`test_plan_capture_refuses_a_slug_already_captured_on_another_date` — a plan
+dated `2020-01-01` must still be caught; `test_plan_capture_does_not_false_positive_on_a_suffix_match`
+— a longer slug sharing a suffix must not block a new, shorter one),
+`tests/test_integration.py`.
 
 The whole flow is *forced* by `hooks/exit-plan-capture.sh`, which fires on
 `PostToolUse: ExitPlanMode` and injects a non-optional instruction that now also
@@ -685,6 +713,21 @@ commit directly on `main`. Rule proved: the guard blocks authored commits on
 message with neither a ULID nor a `#123` reference is rejected; one with
 either passes; a merge commit's message is exempt regardless of content.
 
+**`tests/test_integration.py — TestPlanCapturePR.test_plan_capture_refuses_a_slug_already_captured_on_another_date`**
+(v0.17.0). Seeds `docs/plans/2020-01-01-demo.md`, then captures a fresh draft
+with slug `demo`; asserts the refusal names the 2020 file and cites invariant
+15.8, and that nothing gets written under today's date either. Rule proved:
+invariant 15.8 is slug-scoped, not filename-scoped — the exact bug that
+produced a real duplicate-plan incident in a downstream repo (§2.3, §6).
+
+**`tests/test_integration.py — TestPlanCapturePR.test_plan_capture_does_not_false_positive_on_a_suffix_match`**
+(v0.17.0). Seeds `docs/plans/2026-07-01-database-migration.md`, then captures
+a new draft with the unrelated, shorter slug `migration`; asserts the capture
+*succeeds*. Rule proved: the guard's regex is anchored on the `YYYY-MM-DD-`
+date field, so a bare suffix match (`-migration.md`) on a longer, different
+slug does not false-positive-refuse a legitimately new one — the correctness
+bug the first fix's naive glob introduced, caught before PR #198 merged.
+
 ## 5. Junior engineer orientation
 
 **Five things to internalize:**
@@ -737,6 +780,33 @@ compaction, and frozen-doc immutability (use sidecars).
 
 Confirmed facts unless labeled otherwise.
 
+**Shipped in v0.17.0 (were open at v0.16.1):**
+
+- `bin/worklog plan-capture` invariant-15.8 guard fixed twice in the same
+  release cycle (PR #198 + same-day follow-up): first from filename-scoped
+  (missed a UTC/local date-boundary duplicate) to slug-scoped via a bare
+  `*-{slug}.md` glob, then from that glob (a suffix match, not a field-boundary
+  match — false-refused an unrelated longer slug) to a `YYYY-MM-DD-`-anchored
+  regex. See §2.3.
+- Generated wiki Home gained `[[Code-Walkthrough]]` next to `[[Design-Doc]]`
+  (`ia_render.render_home()`) — a walkthrough page was previously unreachable
+  from Home once published.
+- `docs/graph-engineering.md` added: documentation only, no code path, no
+  gap surface of its own.
+
+**New in v0.17.0 (found while fixing the plan-capture guard, not yet
+fixed — filed):** none found this release — both defects found were caught
+and fixed within the same PR cycle before merge (see §2.3), not left open.
+
+**Shipped in v0.16.1 (were open at v0.16.0):**
+
+- `bin/sync_dispatch.py` closed-item sync path fixed: forcing a
+  never-pushed closed item into scope via `--keys` raised `KeyError: 'key'`;
+  it now creates-then-links-then-closes, mirroring the open-item branch.
+
+**New in v0.16.1 (found while shipping the sync_dispatch fix, not yet
+fixed — filed):** none found and filed.
+
 **Shipped in v0.16.0 (were open at v0.15.1):**
 
 - Wiki-driven integration guides: `integration-guide` skill + 11
@@ -748,10 +818,10 @@ filed):** none found this release — the feature is content plus one
 prose-only skill with no code path to regress.
 
 **README repo-layout drift persists (Confirmed, recurring):**
-`README.md`'s `plugin/` row still reads "v0.15.0" against `VERSION =
-"0.16.0"` in `bin/worklog` — the same one-release-stale cosmetic gap noted at
-v0.14.0 and v0.15.0, not part of `release.sync_docs` and not fixed by this
-regeneration (this document is generated, not hand-patched).
+`README.md`'s `plugin/` row still reads "v0.16.0" against `VERSION =
+"0.17.0"` in `bin/worklog` — the same one-release-stale cosmetic gap noted at
+v0.14.0, v0.15.0, and v0.16.0, not part of `release.sync_docs` and not fixed by
+this regeneration (this document is generated, not hand-patched).
 
 Closed in prior releases and still closed at v0.15.0: dispatcher
 `INGEST_FIELDS` carries taxonomy; `worklog reopen` exists; `conflict_policy` is
@@ -841,6 +911,6 @@ doctor` still healthy on `main`) was walked without surfacing new drift.
     design, not by oversight.
 
 Final check against the code: every flow above was walked at commit
-`60f5605a49c1a9e272ac483de620c207bab4ae92` (tag v0.16.0 on main); all
+`a15a7bb15cadc1d8d41648d29bc546b56c258623` (tag v0.17.0 on main); all
 citations are to that tree. Dated freeze pairs for this release pin
 `git_hash` to this same commit.

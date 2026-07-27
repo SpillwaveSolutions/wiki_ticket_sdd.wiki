@@ -1,11 +1,11 @@
-> **Current** — this is the living version; regenerated at 2026-07-26T00:00:00Z. Historical snapshots are linked from [[Index-Releases]].
+> **Current** — this is the living version; regenerated at 2026-07-27T00:00:00Z. Historical snapshots are linked from [[Index-Releases]].
 
 # Worklog — Software Design Document
 
 # 1. Document Overview
 
 **Purpose.** Describe the design of *worklog*, a local-first, git-native work-tracking
-layer for agentic coding, as actually implemented in this repository at v0.16.0.
+layer for agentic coding, as actually implemented in this repository at v0.17.0.
 
 **Audience.** Junior developers who need implementation-level guidance; project
 managers who need scope, dependencies, risks, and behavior.
@@ -102,7 +102,7 @@ Main workflows:
   index, registered through the existing `worklog wiki-add` + wiki-publish
   pipeline — no new publish path).
 
-Major components: the `worklog` CLI (the API, 1189 lines), `fold.py` (state
+Major components: the `worklog` CLI (the API, 1206 lines), `fold.py` (state
 derivation), `compact.py` (the only rewriter, CI-only), `render_roadmap.py` +
 `viz_mermaid.py` (generated docs), `sync_dispatch.py` + `adapters/` (ticket sync),
 `ia.py` / `ia_render.py` (670 lines) / `ia_graph.py` (302 lines) (reader plane +
@@ -363,7 +363,7 @@ and platform render adapters (open item #98).
 
 | Component | Type | Responsibility | Inputs | Outputs | Depends on | Failure impact |
 |---|---|---|---|---|---|---|
-| `bin/worklog` | CLI (1189 lines) | All log writes; every subcommand | argv, stdin (status prose, plan drafts) | log events, docs, stdout | `ulid`, `fold`, lazy others | no writes possible |
+| `bin/worklog` | CLI (1206 lines) | All log writes; every subcommand | argv, stdin (status prose, plan drafts) | log events, docs, stdout | `ulid`, `fold`, lazy others | no writes possible |
 | `bin/fold.py` | Library (278 lines) | Derive state; the only interpreter of the log | log paths | `FoldResult` | stdlib | everything downstream |
 | `bin/ulid.py` | Library | Random + deterministic ULIDs | time/entropy or (system,key,rev,ts) | 26-char IDs | stdlib | ordering/idempotency |
 | `bin/canonical.py` | Library | Canonical JSON + 16-hex hash | item dict | hash | stdlib | echo suppression |
@@ -417,7 +417,7 @@ sequenceDiagram
     M->>W: --slug s --title t --file draft.md
     W->>P: parse_tasks(draft)
     P-->>W: tasks from "## Tasks" checkboxes
-    W->>W: refuse if docs/plans/<date>-s.md exists (frozen, invariant 15.8)
+    W->>W: refuse if any docs/plans/YYYY-MM-DD-s.md exists (frozen, invariant 15.8)
     W->>L: create epic (level epic, kind feature)
     loop each task
         W->>L: create task/subtask (parent chain, kind feature)
@@ -433,6 +433,31 @@ become subtasks parented to the preceding task; captured items get explicit
 `kind:feature`. Priority token `(P0..P3)` optional, default P2
 (`plan_capture.py — TASK_RE`). The ExitPlanMode hook text requires `ia-index`
 after capture (`hooks/exit-plan-capture.sh`).
+
+**Invariant 15.8 guard, v0.17.0 fix (Confirmed, `bin/worklog — cmd_plan_capture()`,
+lines ~344–367):** the guard is slug-scoped, not filename-scoped — it must refuse
+recapturing a slug regardless of which date's filename it lives under. Two bugs
+were found and fixed in sequence this release:
+
+1. The original guard checked only `os.path.exists(f"docs/plans/{date}-{slug}.md")`
+   with `date` from `time.gmtime()` (UTC), while a plan is authored in local time.
+   A plan captured in the evening from a timezone behind UTC looked for
+   *tomorrow's* UTC-dated filename, found nothing, and silently wrote a duplicate
+   — observed in a downstream repo on 2026-07-26 (23 duplicate work items, caught
+   by hand and rolled back). Fixed by globbing `docs/plans/*-{slug}.md` across all
+   dates instead of checking one fixed path (PR #198).
+2. That first fix's bare `*-{slug}.md` glob matched by raw suffix, not field
+   boundary: a search for slug `migration` also matched an existing
+   `2026-07-01-database-migration.md` (real slug `database-migration`), since that
+   filename also ends in `-migration.md` — a false-positive refusal of a
+   legitimately new, different slug. Caught in review before merging PR #198.
+   Fixed by anchoring on the fixed `YYYY-MM-DD-` date shape with
+   `re.compile(r"^\d{4}-\d{2}-\d{2}-%s\.md$" % re.escape(slug))` against
+   `glob.glob("docs/plans/*.md")`, so only an exact slug match after the date
+   field counts. Two regression tests pin both failure modes
+   (`test_plan_capture_refuses_a_slug_already_captured_on_another_date`,
+   `test_plan_capture_does_not_false_positive_on_a_suffix_match`,
+   `tests/test_integration.py`).
 
 ## 8.3 Ticket sync
 
@@ -805,7 +830,7 @@ The CLI **is** the API. Global flags: `--actor` (defaults to `$USER`),
 | `conflict <item>` | record both-sides change | `--field --local --remote --remote-rev` | 1 conflict event | — |
 | `resolve <item>` | clear a conflict | `--field --take local\|remote` | 1 update event | no open conflict on field |
 | `list` / `show` / `fold` | read state | `--all`; prefix match on `show` | none | — |
-| `plan-capture` | plan doc + epic + tasks | `--slug --title` required, `--file`, `--priority` | N create events + plan doc | existing path refused (frozen) |
+| `plan-capture` | plan doc + epic + tasks | `--slug --title` required, `--file`, `--priority` | N create events + plan doc | existing slug refused, any date (frozen, v0.17.0 fix) |
 | `roadmap-render` | regenerate roadmap | `--viz deps,hierarchy` (default), `--no-viz` | `docs/roadmap.md` | — |
 | `roadmap-snapshot` | freeze roadmap copy | `--name` | `docs/roadmap/<date>_<name>.md` | existing path refused |
 | `status` | report facts/write | `--kind daily\|weekly\|timecard` required; `--emit-facts` / `--write` / `--dry-run` / `--force` | `docs/status/<date>-<kind>.md` | existing report refused without `--force` |
@@ -1196,6 +1221,42 @@ data flow; §8.2 plan-capture sequence; §8.3 sync sequence; §8.7 IA pipeline;
 **Exit-code catalog (adapter contract §3.6):** 0 success · 2 auth (abort) ·
 3 not-found (re-push next run) · 4 transient (retry ×3) · 5 remote conflict
 (record) · 1 other (drift, continue).
+
+**v0.17.0 release highlights (Confirmed against changelog / plan / code):**
+
+- `docs/graph-engineering.md` (plan
+  `docs/plans/2026-07-26-declare-graph-engineering.md`): a new documentation-only
+  artifact declaring, with real `path — function(), lines N–M` citations, that
+  this repo already implements the four primitives the industry now calls "graph
+  engineering" — ULID node identity, `ia_graph.py`'s typed edges, `fold.py`'s
+  event-sourced persistent state, and the inventory/publish-manifest index. No new
+  subsystem and no `bin/` code; a README callout links it. Not covered further in
+  this design document beyond this entry, since it documents the system rather
+  than adding to it.
+- **`bin/worklog plan-capture` invariant-15.8 guard, two-part correctness fix**
+  (PR #198 + same-day follow-up) — see the invariant box in §8.2 above for the
+  full before/after. Net effect: the guard is now slug-scoped and anchored on the
+  `YYYY-MM-DD-` date field boundary, closing both a false-negative (silent
+  duplicate across a UTC/local date boundary) and a false-positive (suffix
+  collision on a longer slug) found in the same review cycle.
+- Generated wiki Home gained a `[[Code-Walkthrough]]` link alongside
+  `[[Design-Doc]]` (`ia_render.render_home()`) — a walkthrough published by the
+  design-docs release flow was previously unreachable from Home.
+- Two new regression tests in `tests/test_integration.py`
+  (`TestPlanCapturePR`); no adapter, schema, or CLI-surface change.
+
+**v0.16.1 release highlights (Confirmed against changelog / code):**
+
+- **Fix** (`bin/sync_dispatch.py`): the closed-item sync path raised
+  `KeyError: 'key'` when a closed item that had never been pushed to the tracker
+  was forced into scope via `--keys` — the branch assumed a remote key already
+  existed. It now creates the ticket first, links it, then closes, mirroring how
+  the open-item branch already handles create-vs-update.
+- Design doc and code walkthrough regenerated and frozen for v0.16.0 (this
+  release's own doc-sync pass, run one release late — see §6 for the drift that
+  created).
+- `docs/user_guide/plugin-guide.md` and `README.md` updated for the
+  `integration-guide` skill shipped in v0.16.0.
 
 **v0.16.0 release highlights (Confirmed against changelog / plan / code):**
 
