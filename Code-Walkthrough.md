@@ -1,4 +1,4 @@
-> **Current** — this is the living version; regenerated at 2026-07-27T00:00:00Z. Historical snapshots are linked from [[Index-Releases]].
+> **Current** — this is the living version; regenerated at 2026-07-28T00:00:00Z. Historical snapshots are linked from [[Index-Releases]].
 
 # Worklog — Code Walkthrough
 
@@ -597,6 +597,77 @@ v0.15.1..v0.16.0` touches no file under `bin/`, `hooks/`, or `tests/` for
 this feature — only `docs/integrations/*`, the two `SKILL.md` mirrors, and
 the version/changelog/roadmap bookkeeping every release touches.
 
+### 2.13 Item-id resolution (v0.17.1): one helper, six commands
+
+Every command that *names an existing item* now goes through one lookup.
+Before v0.17.1, only `reopen`, `resolve`, and `show` folded the log to find the
+item; `close`, `update`, and `link` called `_require_item()` (a non-empty-string
+check, nothing more) and then wrote the event under **whatever string the caller
+passed**. Hand any of them the 8-character prefix that `worklog show` and
+`worklog list` themselves print, and the event landed under that short id — which
+folds into a brand-new phantom item, leaving the real one untouched:
+
+```python
+def _resolve(item):
+    """Resolve a full ULID or an unambiguous prefix to the real item
+    (worklog 01KYA99TVC). ..."""
+    _require_item(item)
+    r = fold([LOG, ".work/done.jsonl"])
+    match = [i for k, i in r.items.items() if k.startswith(item)]
+    if not match:
+        sys.exit(f"worklog: no item matching {item}")
+    if len(match) > 1:
+        ids = ", ".join(sorted(i["id"] for i in match))
+        sys.exit(f"worklog: {item} is ambiguous — matches {ids}")
+    return match[0]
+```
+— `bin/worklog — _resolve(), lines 115–130`
+
+What it receives: a full ULID or any prefix of one. What it returns: the folded
+item dict (so callers get `item["id"]`, `item["status"]`, `item["_conflicts"]`
+for free). What can fail: empty string, no match, or **ambiguous** — and that
+last case is new behavior, not just refactoring. `reopen`/`resolve`/`show`
+previously took `match[0]` when two ULIDs shared a prefix, an arbitrary pick;
+`_resolve()` exits naming both candidates instead.
+
+Callers, all of which now write under `item["id"]` rather than the raw argument:
+`cmd_update()` (line 133), `cmd_close()` (156), `cmd_reopen()` (165),
+`cmd_link()` (176), `cmd_resolve()` (242), `cmd_show()` (298). Two of those were
+worse than a phantom item. `cmd_update()` used to do its current-state lookup as
+`fold(...).items.get(a.item, {})` — for a prefix that returns `{}`, so
+`check_taxonomy(cur.get("level"), ...)` ran against `level=None` (an epic could
+be reclassified `kind:bug`, which taxonomy §2.2 forbids) and the
+`cur.get("status") in CLOSED_STATUSES` guard never fired (so `update --status`
+silently bypassed the "use `reopen`" refusal). `cmd_link()`'s failure mode was
+the loudest downstream: a `link` event under a prefix minted an orphan item
+*carrying a real external key*, which `bin/sync_dispatch.py` would then push to
+the tracker.
+
+This is the shape the lazy fix takes: `reopen` already had the prefix match, so
+the fix was to lift those six lines into a shared helper and delete three
+copies, not to add a guard to each caller. `git diff --numstat v0.17.0..v0.17.1
+-- bin/worklog` is +30/−27 lines, one add and one delete of which is the
+`VERSION` bump.
+
+The regression suite is `tests/test_resolve.py` (new in v0.17.1, 143 lines,
+sandbox-subprocess style copied from `test_taxonomy.py`): each of
+close/update/link by prefix asserts `len(items) == 1` with the message "prefix
+close minted a phantom item"; the two bypassed `update` guards get a test each;
+`test_unknown_id_fails_loudly_and_writes_nothing()` reads the log before and
+after and asserts byte equality; `test_ambiguous_prefix_names_the_candidates()`
+derives the shared prefix with `os.path.commonprefix()` on two real ULIDs.
+
+The same release widened one unrelated check in three copies:
+`hooks/session-doctor.sh` (lines 15–18), `plugin/hooks/scripts/session-doctor.sh`
+(same lines, mirrored), and `plugin/scripts/doctor.sh` (63–68) compared
+`git config core.hooksPath` against the literal string `hooks` and failed
+anything else. `worklog:init` writes that relative form, but a git **worktree**
+resolves a relative `hooksPath` against the wrong CWD, so a worktree checkout
+needs the absolute path — and doctor called a correctly-wired repo broken. All
+three now accept either form, comparing
+`cd "$hookspath" && pwd -P` against `$(pwd -P)/hooks`, and the failure message
+quotes the offending value instead of asserting a single expected string.
+
 ## 3. Load-bearing invariants
 
 | # | Invariant | Enforced at | Broken means |
@@ -654,6 +725,15 @@ close; local `kind` survives the round-trip; pull is an echo, not a remote edit
 
 **`tests/test_ingest.py — TestReopen` (v0.12.0).** reopen clears `resolution`;
 `update --status` on closed is refused; reopen of open is refused.
+
+**`tests/test_resolve.py — ResolveTest` (v0.17.1).** Rule proved: an id prefix
+names the *existing* item, never a new one. Regression caught: `close`/`update`/
+`link` writing events under the raw caller string, so the short id the CLI itself
+prints minted a phantom orphan — and, for `update`, made the taxonomy and
+closed-item guards run against an empty dict. Each prefix test asserts
+`len(items) == 1`, which is what a phantom breaks;
+`test_ambiguous_prefix_names_the_candidates()` pins the new refusal where the old
+code silently took `match[0]` (worklog 01KYA99TVC).
 
 **`tests/test_ia.py — TestSchemaSync` (v0.13.0).**
 
@@ -780,6 +860,25 @@ compaction, and frozen-doc immutability (use sidecars).
 
 Confirmed facts unless labeled otherwise.
 
+**Shipped in v0.17.1 (were open at v0.17.0):**
+
+- **ID-prefix resolution on `close`/`update`/`link`** (#123, open since
+  v0.14.0): the shared `_resolve()` helper now backs all six commands that name
+  an existing item, so a prefix resolves to the real item instead of minting a
+  phantom orphan, and `update`'s taxonomy / closed-item guards run against real
+  state. Ambiguous prefixes are refused by name rather than resolved to
+  `match[0]`. New `tests/test_resolve.py`. See §2.13.
+- **`core.hooksPath` check accepts an absolute path** to this repo's `hooks/`
+  in `hooks/session-doctor.sh`, `plugin/hooks/scripts/session-doctor.sh`, and
+  `plugin/scripts/doctor.sh` — the form a git worktree needs, previously
+  reported as a broken install. See §2.13.
+
+**New in v0.17.1 (found while fixing prefix resolution, not yet fixed —
+filed):** none found and filed this release.
+
+**Still open from v0.14.0:** `banner()` mislabels frozen "current"-titled docs
+as status reports (#137) — untouched by this release.
+
 **Shipped in v0.17.0 (were open at v0.16.1):**
 
 - `bin/worklog plan-capture` invariant-15.8 guard fixed twice in the same
@@ -819,9 +918,11 @@ prose-only skill with no code path to regress.
 
 **README repo-layout drift persists (Confirmed, recurring):**
 `README.md`'s `plugin/` row still reads "v0.16.0" against `VERSION =
-"0.17.0"` in `bin/worklog` — the same one-release-stale cosmetic gap noted at
-v0.14.0, v0.15.0, and v0.16.0, not part of `release.sync_docs` and not fixed by
-this regeneration (this document is generated, not hand-patched).
+"0.17.1"` in `bin/worklog` — now **two** releases stale, the same cosmetic gap
+noted at v0.14.0, v0.15.0, v0.16.0, and v0.17.0. `readme` is in
+`release.sync_docs`, but that target is regenerated by a separate agent and this
+document is generated, not hand-patched, so the row is reported here as observed
+at the tagged commit.
 
 Closed in prior releases and still closed at v0.15.0: dispatcher
 `INGEST_FIELDS` carries taxonomy; `worklog reopen` exists; `conflict_policy` is
@@ -911,6 +1012,6 @@ doctor` still healthy on `main`) was walked without surfacing new drift.
     design, not by oversight.
 
 Final check against the code: every flow above was walked at commit
-`a15a7bb15cadc1d8d41648d29bc546b56c258623` (tag v0.17.0 on main); all
+`b71e5e423a60f5c95b43f380165af94b2cd07010` (tag v0.17.1 on main); all
 citations are to that tree. Dated freeze pairs for this release pin
 `git_hash` to this same commit.

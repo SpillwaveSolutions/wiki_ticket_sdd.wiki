@@ -1,11 +1,11 @@
-> **Current** — this is the living version; regenerated at 2026-07-27T00:00:00Z. Historical snapshots are linked from [[Index-Releases]].
+> **Current** — this is the living version; regenerated at 2026-07-28T00:00:00Z. Historical snapshots are linked from [[Index-Releases]].
 
 # Worklog — Software Design Document
 
 # 1. Document Overview
 
 **Purpose.** Describe the design of *worklog*, a local-first, git-native work-tracking
-layer for agentic coding, as actually implemented in this repository at v0.17.0.
+layer for agentic coding, as actually implemented in this repository at v0.17.1.
 
 **Audience.** Junior developers who need implementation-level guidance; project
 managers who need scope, dependencies, risks, and behavior.
@@ -659,6 +659,26 @@ with a pointer to `reopen`, because only the `reopen` op also drops the stale
 `resolution`. Compaction relocates closed items physically; `close` itself never
 moves files (spec §7).
 
+**Item-id resolution (v0.17.1).** Every transition above is issued against an
+item *named on the command line*, and naming is now a single code path:
+`_resolve()` (`bin/worklog — _resolve(), lines 115–130`) folds
+`todo.jsonl + done.jsonl`, prefix-matches the argument against the folded item
+keys, and exits on no match or on more than one. `cmd_update()` (133),
+`cmd_close()` (156), `cmd_reopen()` (165), `cmd_link()` (176), `cmd_resolve()`
+(242), and `cmd_show()` (298) all call it and write their event under
+`item["id"]`, never the caller's string. Before v0.17.1 only reopen/resolve/show
+resolved at all; close, update, and link wrote under the raw argument, so an id
+prefix — the form `show` and `list` themselves print — appended events under a
+short key that folded into a **phantom item**, leaving the named item untouched
+(worklog 01KYA99TVC, GitHub #123). The lifecycle consequence is specific:
+`cmd_update()`'s pre-write lookup was `fold(...).items.get(a.item, {})`, and `{}`
+made `check_taxonomy(cur.get("level"), …)` see `level=None` and the
+`cur.get("status") in CLOSED_STATUSES` refusal never fire — so a prefixed
+`update --status todo` performed exactly the closed→open transition this section
+says only `reopen` may perform. `_resolve()` also converts the arbitrary
+`match[0]` pick on an ambiguous prefix into a refusal that names every candidate.
+Regression suite: `tests/test_resolve.py`.
+
 ## 9.3 Conflict lifecycle decision table
 
 | Local changed since last push | Remote changed | Dispatcher action |
@@ -816,20 +836,24 @@ reason as the event dicts.
 # 14. API Design
 
 The CLI **is** the API. Global flags: `--actor` (defaults to `$USER`),
-`--version` (`worklog 0.16.0`). All log writes go through `append()` — a single
-`O_APPEND` write, newline-terminated, self-healing a missing prior newline.
+`--version` (`worklog 0.17.1`, from `VERSION` at `bin/worklog` line 32, held in
+lockstep with `plugin/.claude-plugin/plugin.json` by `tests/test_plugin.py`). All
+log writes go through `append()` — a single `O_APPEND` write,
+newline-terminated, self-healing a missing prior newline. Every subcommand whose
+first positional is an existing item id resolves it through `_resolve()` (§9.2):
+a full ULID or an unambiguous prefix, exiting on no match or ambiguity.
 
 | Subcommand | Purpose | Key arguments | Writes | Notable exits |
 |---|---|---|---|---|
 | `add <title>` | create item | `--level` (default task), `--kind` (omitted → folds to triage), `--milestone`, `--priority`, `--parent`, `--plan`, `--labels`, `--unplanned --discovered-during`, deprecated `--type` | 1 create event | taxonomy violations; unplanned without discovered-during |
-| `update <item>` | mutate | `--status todo\|in_progress\|blocked`, `--priority`, `--title`, `--kind`, `--milestone`, `--add-label`, `--del-label` | 1 update event | "nothing to update"; `--status` refused on closed items → use `reopen` |
-| `close <item>` | close | `--status done\|cancelled`, `--resolution` | 1 close event | — |
-| `reopen <item>` | reopen a closed item | prefix match on the id | 1 reopen event | not closed / no match |
-| `link <item>` | record external identity | `--system --key` required; `--url --rev --hash` | 1 link event | — |
+| `update <item>` | mutate | `--status todo\|in_progress\|blocked`, `--priority`, `--title`, `--kind`, `--milestone`, `--add-label`, `--del-label` | 1 update event | "nothing to update"; `--status` refused on closed items → use `reopen`; no match / ambiguous prefix |
+| `close <item>` | close | `--status done\|cancelled`, `--resolution` | 1 close event | no match / ambiguous prefix |
+| `reopen <item>` | reopen a closed item | id or unambiguous prefix | 1 reopen event | not closed / no match / ambiguous prefix |
+| `link <item>` | record external identity | `--system --key` required; `--url --rev --hash` | 1 link event | no match / ambiguous prefix |
 | `ingest <item>` | ingest remote change | `--system --key --rev --rev-ts-ms` required; `--set FIELD=VALUE` | 1 update event, deterministic `ev` | field/enum whitelist |
 | `conflict <item>` | record both-sides change | `--field --local --remote --remote-rev` | 1 conflict event | — |
 | `resolve <item>` | clear a conflict | `--field --take local\|remote` | 1 update event | no open conflict on field |
-| `list` / `show` / `fold` | read state | `--all`; prefix match on `show` | none | — |
+| `list` / `show` / `fold` | read state | `--all`; `show` takes id or unambiguous prefix | none | `show`: no match / ambiguous prefix |
 | `plan-capture` | plan doc + epic + tasks | `--slug --title` required, `--file`, `--priority` | N create events + plan doc | existing slug refused, any date (frozen, v0.17.0 fix) |
 | `roadmap-render` | regenerate roadmap | `--viz deps,hierarchy` (default), `--no-viz` | `docs/roadmap.md` | — |
 | `roadmap-snapshot` | freeze roadmap copy | `--name` | `docs/roadmap/<date>_<name>.md` | existing path refused |
@@ -1039,16 +1063,23 @@ There is no deployed service. "Deployment" is three widening circles, Confirmed:
 1. **Repo scaffold** — `bin/`, `hooks/` (armed via
    `git config core.hooksPath hooks`), `.work/`, CI workflows; committed, so it
    works for teammates and harnesses without the plugin (README "Repo install").
+   `init.sh` writes the relative `hooks`, but an **absolute** path to the same
+   directory is equally armed and is what a git worktree needs, since a relative
+   `hooksPath` there resolves against the wrong CWD. Both doctors accept either
+   form as of v0.17.1 (`hooks/session-doctor.sh` 15–18,
+   `plugin/hooks/scripts/session-doctor.sh` same, `plugin/scripts/doctor.sh`
+   63–68); before that, a correctly-wired worktree was reported broken.
    `init.sh` installs IA modules on scaffold (v0.13.0 fix items 01KY5ZY3ZX,
    01KY6037BN).
 2. **Claude Code plugin** — `plugin/` packages skills, `/worklog:*` commands,
    hook wiring (`plugin/hooks/hooks.json`), and canonical script copies; version
-   `0.16.0` in `plugin/.claude-plugin/plugin.json` locked to `bin/worklog VERSION`
+   `0.17.1` in `plugin/.claude-plugin/plugin.json` locked to `bin/worklog VERSION`
    by `tests/test_plugin.py`. MIT LICENSE shipped. **Drift (Confirmed):**
-   `README.md`'s repo-layout table row still reads "v0.15.0" against a
-   `0.16.0` VERSION — one release stale again, the same recurring cosmetic gap
-   noted at v0.14.0 and v0.15.0; tracked in the code walkthrough's Gaps section
-   rather than fixed here (this document is generated, not hand-patched).
+   `README.md`'s repo-layout table row still reads "v0.16.0" against a
+   `0.17.1` VERSION — now two releases stale, the same recurring cosmetic gap
+   noted at v0.14.0 through v0.17.0; tracked in the code walkthrough's Gaps
+   section rather than fixed here (this document is generated, not
+   hand-patched — `readme` is a separate `release.sync_docs` target).
 3. **CI** — `worklog.yml` (invariants job re-runs the pre-commit script with
    `WORKLOG_SKIP_BRANCH_GUARD=1`, since the checkout runs with no commit in
    flight; a PR-scoped step added in v0.15.0 walks
@@ -1064,7 +1095,7 @@ walkthrough.
 
 # 28. Testing Strategy
 
-19 stdlib-`unittest` suites, no third-party test dependencies, run as
+20 stdlib-`unittest` suites, no third-party test dependencies, run as
 `for t in tests/test_*.py; do python3 "$t"; done` (README). Categories,
 Confirmed:
 
@@ -1086,15 +1117,25 @@ Confirmed:
   truth_state; render pages/manifest/aliases and banner hash separation;
   `ia-index` pipeline; graph edges + link-pr overlay; trace-check warn/strict;
   ticket-body projection; seed-edges propose-only.
+- **Item-id resolution (v0.17.1)**: `test_resolve.py` — prefix close/update/link
+  reach the real item (each asserts `len(items) == 1`, which is what a phantom
+  breaks), `update`'s taxonomy and closed-item guards fire against real state,
+  unknown ids leave the log byte-identical, ambiguous prefixes name both
+  candidates, `show`/`reopen` unchanged.
 - **The rest**: taxonomy write rules, ingest whitelist, reopen, status facts,
   roadmap rendering, viz, plan capture, ADR invariants, merge-green, classifier
   promote, plugin mirror/version lockstep.
 
 Coverage: CI gate ≥80% on `bin/*.py` (subprocess-aware via
-`coverage.process_startup()` in a `.pth`), target 95%. Still 19 suites at
-v0.16.0 — the integration-guide skill and `docs/integrations/` content added
-zero `bin/` code, so no new suite was needed (**Confirmed**, `wc -l tests/*.py`
-count unchanged from v0.15.0).
+`coverage.process_startup()` in a `.pth`), target 95%. 19 → 20 suites at
+v0.17.1, the first new suite since v0.15.0: `tests/test_resolve.py` ships with
+the `_resolve()` fix, per the CLAUDE.md rule that new logic ships with tests.
+`tests/test_dispatch.py — TestOrphanNeverPushed` was also rewritten in the same
+release, and the reason is the fix itself: it used to manufacture a fold orphan
+by running `worklog update` against a nonexistent id, which `_resolve()` now
+refuses. The test writes the raw event line instead, with a comment naming the
+remaining real source of orphans — a git merge landing an update ahead of its
+create, not a CLI typo.
 
 # 29. Local Development
 
@@ -1134,7 +1175,8 @@ worklog ia-render`.
 | IA gates still warn-only | Phase 5 not shipped | confirmed | medium | promote to hard fail in Phase 5 (#98) |
 | Schema constant mirrors | doc/entity schemas duplicated in `ia.py` | — | low | `TestSchemaSync` pins equivalence |
 | PR pages show no live metadata | files-changed/CI/review always "not tracked" | confirmed | low | filed follow-up #138 (`worklog pr-sync`), deliberately deferred |
-| `close`/`update` don't resolve ID prefixes | a short valid prefix silently creates an orphan instead of resolving (only `reopen` does prefix match) | confirmed | medium | filed #123, found while building artifact pages, not yet fixed |
+| ~~`close`/`update` don't resolve ID prefixes~~ | **fixed in v0.17.1** — shared `_resolve()` backs close/update/link/reopen/resolve/show; ambiguous prefixes refused by name | — | — | closed (#123); regression suite `tests/test_resolve.py` |
+| Phantom items already in the log | the fix stops new orphans, it does not retract old ones. `worklog fold` at v0.17.1 still returns two ids that are not 26-char ULIDs: `01KYA8MD` (status `done`, an 8-char prefix close — the exact bug #123 describes) and `01KXSP277AE68GPTHC1QJV1NX` (25 chars, cancelled, `resolution: "orphan from id typo; neutralized"`) | confirmed | low | log is append-only, so removal is a `compact.py` job; neither orphan carries an unresolved external key today |
 | `banner()` mislabels frozen "current" docs | reader-plane banner shows every frozen doc whose page is titled "current" as a status report regardless of `doc_type` | confirmed | low | filed #137, verified on 12/14 published plan pages, not yet fixed |
 
 # 32. Implementation Plan (extension roadmap)
@@ -1148,9 +1190,11 @@ items and in-code TODOs):
 2. **`worklog pr-sync`** (#138): the artifact-pages follow-up — one `gh pr view`
    call per PR, written via `ia.write_sidecar("pr/<num>", …)`, kept outside
    `render_all()` to preserve the network-free render invariant.
-3. **Fix ID-prefix resolution on `close`/`update`** (#123): reuse the prefix
-   match `reopen` already does, so a short valid prefix never silently creates
-   an orphan.
+3. ~~**Fix ID-prefix resolution on `close`/`update`** (#123)~~ — **done in
+   v0.17.1**, exactly as recommended here: the prefix match `reopen` already did
+   was lifted into `_resolve()` and reused by all six item-naming commands.
+   Remaining follow-on, unfiled: sweep the two pre-existing orphans out at the
+   next compaction (§31).
 4. **Fix `banner()` doc_type mislabeling** (#137): frozen "current"-titled pages
    render as status reports regardless of actual `doc_type`.
 5. **Configurable work-item field model** (#108 / 01KY5NE0ZYGBWG44N0KPEBFCZ8):
@@ -1161,8 +1205,9 @@ items and in-code TODOs):
 8. **Spec §17 open questions** that gate features: multi-repo aggregation (Q5),
    superseded-plan unpublishing (Q7).
 
-Critical path: the two found-while-building bugs (#123, #137) are small and
-correctness-affecting — fix before the next release; Phase 5 hard-fail should
+Critical path: of the two found-while-building bugs, #123 landed in v0.17.1 and
+#137 (cosmetic, banner labelling only) is now the sole remaining one — no longer
+release-blocking; Phase 5 hard-fail should
 land before large teams depend on IA banners; field model is independent of IA.
 
 # 33. Requirement-to-Design Traceability
@@ -1221,6 +1266,32 @@ data flow; §8.2 plan-capture sequence; §8.3 sync sequence; §8.7 IA pipeline;
 **Exit-code catalog (adapter contract §3.6):** 0 success · 2 auth (abort) ·
 3 not-found (re-push next run) · 4 transient (retry ×3) · 5 remote conflict
 (record) · 1 other (drift, continue).
+
+**v0.17.1 release highlights (Confirmed against changelog / plan / code —
+`git log v0.17.0..v0.17.1`, four commits plus merges):**
+
+- **Fix, `bin/worklog`:** new `_resolve()` helper (lines 115–130) resolves a full
+  ULID or an unambiguous prefix and is now the single lookup for
+  `update`/`close`/`reopen`/`link`/`resolve`/`show`. `close`, `update`, and `link`
+  previously wrote events under the raw caller string, minting phantom orphan
+  items; `update` additionally skipped its taxonomy and closed-item guards
+  because its state lookup returned `{}` for a prefix. Ambiguous prefixes are now
+  refused by name instead of resolving to `match[0]`. Full analysis in §9.2;
+  plan `docs/plans/2026-07-27-post-v017-drift-and-prefix-resolution.md`,
+  GitHub #123, PR #213.
+- **Fix, doctor:** `hooks/session-doctor.sh` (15–18),
+  `plugin/hooks/scripts/session-doctor.sh` (same, mirrored), and
+  `plugin/scripts/doctor.sh` (63–68) compared `git config core.hooksPath` against
+  the literal `hooks` and failed anything else. A git worktree resolves a
+  relative `hooksPath` against the wrong CWD and so needs the absolute path —
+  which doctor then called a broken install. All three now also accept a path
+  that resolves to `$(pwd -P)/hooks`, and the failure message quotes the value
+  found.
+- **Test:** `tests/test_resolve.py`, 143 lines, 8 cases — prefix close/update/
+  link hit the real item, both bypassed `update` guards fire again, unknown ids
+  leave the log byte-identical, ambiguous prefixes name both candidates,
+  `show`/`reopen` keep working.
+- No adapter, schema, event-format, or config change; no new CLI subcommand.
 
 **v0.17.0 release highlights (Confirmed against changelog / plan / code):**
 
@@ -1385,13 +1456,15 @@ data flow; §8.2 plan-capture sequence; §8.3 sync sequence; §8.7 IA pipeline;
 (2) compaction as the single rewriting operation — well-gated, but the one
 place state loss is possible; (3) IA gates still warn-only until Phase 5;
 (4) labels and remote-origin tickets still don't pull (deliberate read-safety);
-(5) two correctness bugs found while building artifact pages and not yet fixed —
-ID-prefix resolution on `close`/`update` (#123) and banner mislabeling (#137).
+(5) of the two correctness bugs found while building artifact pages, ID-prefix
+resolution (#123) is fixed in v0.17.1 and banner mislabeling (#137) — cosmetic —
+remains open; the phantom items the old prefix path already wrote are still in
+the log (§31).
 
 **Immediate decisions required:** Phase 5 hard-fail timing; amend spec §10.5 to
 the shipped sync flags or schedule the flags (Open Question 5); decide ADO
-adapter timing given the recorded caveats; prioritize #123/#137 fixes against
-the next release.
+adapter timing given the recorded caveats; decide whether the next compaction
+should sweep the two pre-existing orphan items.
 
 **Recommended implementation order:** §32 items 1→2→3→4.
 
