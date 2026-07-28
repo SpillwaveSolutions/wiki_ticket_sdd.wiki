@@ -2,7 +2,6 @@
 
 - [[Roadmap]]
 - [[Design-Doc]] · [[Code-Walkthrough]]
-- Plan: [[Plan-post-v017-drift-and-prefix-resolution]]
 - Plan: [[Plan-ia-content-model]]
 - Plan: [[Plan-ticket-sync-and-init-detection]]
 - [[ADR-0001-event-log-fold-union-merge]]
@@ -12,7 +11,7 @@
 ### History
 
 - [[Index-Releases]]
-- Latest snapshot: [[Roadmap-2026-07-27_v0.17.0-release]]
+- Latest snapshot: [[Roadmap-2026-07-28_v0.17.1-release]]
 - [[Index-Status]]
 - [[Index-Decisions]]
 
