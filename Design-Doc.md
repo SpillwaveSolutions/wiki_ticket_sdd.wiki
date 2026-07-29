@@ -1,11 +1,12 @@
-> **Current** — this is the living version; regenerated at 2026-07-28T00:00:00Z. Historical snapshots are linked from [[Index-Releases]].
+> **Current** — this is the living version; regenerated at 2026-07-29T00:00:00Z. Historical snapshots are linked from [[Index-Releases]].
+
 
 # Worklog — Software Design Document
 
 # 1. Document Overview
 
 **Purpose.** Describe the design of *worklog*, a local-first, git-native work-tracking
-layer for agentic coding, as actually implemented in this repository at v0.17.1.
+layer for agentic coding, as actually implemented in this repository at v0.18.0.
 
 **Audience.** Junior developers who need implementation-level guidance; project
 managers who need scope, dependencies, risks, and behavior.
@@ -22,9 +23,9 @@ artifacts under `docs/`, and the Information Architecture (IA) reader plane unde
 this work log in the v0.13.0 cycle.
 
 **Related documents.** `docs/worklog-spec.md` (v1.9, the normative spec),
-`docs/adr/0001..0003` (Architecture Decision Records), `docs/plans/` (seventeen dated
+`docs/adr/0001..0003` (Architecture Decision Records), `docs/plans/` (twenty dated
 plan documents — the *why* record, most recently
-`docs/plans/2026-07-25-wiki-driven-integration-guides.md`), `docs/migrations/0001-type-split.md`
+`docs/plans/2026-07-28-one-owner-per-external-key.md`), `docs/migrations/0001-type-split.md`
 and `0002-ia-content-model.md`, `adapters/README.md` (adapter authoring rules),
 `docs/user_guide/` (task-oriented guides), `docs/integrations/` (eleven per-system
 setup guides plus an index, new in v0.16.0), and the companion
@@ -75,7 +76,10 @@ Main workflows:
   (`bin/sync_dispatch.py`) that pushes/pulls through a per-tracker adapter
   executable, with idempotency, echo suppression, and conflict recording enforced
   in the dispatcher, never in adapters. Rich ticket bodies come from
-  `worklog ticket-body` (traceability projection).
+  `worklog ticket-body` (traceability projection). **v0.18.0** adds the missing
+  uniqueness rule on the other side of that link: one remote ticket has exactly
+  one local owner (§9.6), enforced at `worklog link`, at `worklog sync`, and
+  undoable through the new `worklog unlink`.
 - **Report status**: `worklog status --emit-facts` produces deterministic facts;
   a skill writes the prose; `worklog status --write` freezes the report.
 - **IA / content model (v0.13.0, extended v0.14.0)**: `worklog ia-normalize`
@@ -102,7 +106,7 @@ Main workflows:
   index, registered through the existing `worklog wiki-add` + wiki-publish
   pipeline — no new publish path).
 
-Major components: the `worklog` CLI (the API, 1206 lines), `fold.py` (state
+Major components: the `worklog` CLI (the API, 1274 lines), `fold.py` (state
 derivation), `compact.py` (the only rewriter, CI-only), `render_roadmap.py` +
 `viz_mermaid.py` (generated docs), `sync_dispatch.py` + `adapters/` (ticket sync),
 `ia.py` / `ia_render.py` (670 lines) / `ia_graph.py` (302 lines) (reader plane +
@@ -141,6 +145,7 @@ Functional requirements (Confirmed, from spec §2 and the implementation):
 | R13 | Green-gates merging, never bypassed | `plugin/scripts/merge-when-green.sh`, ADR-0003 |
 | R14 | IA content model: wiki_key, truth_state, inventory, reader plane, traceability | `bin/ia.py`, `ia_render.py`, `ia_graph.py`; plan `docs/plans/2026-07-22-ia-content-model.md`; migration 0002 |
 | R15 | Branch discipline: commits never land directly on main/master; every commit message references a worklog item or ticket | `hooks/pre-commit` branch-guard block, `hooks/commit-msg`; plan `docs/plans/2026-07-25-branch-discipline-hooks.md` |
+| R16 | One local owner per remote ticket; a link is retractable; nothing may fail or diverge between mutating remote state and recording it (v0.18.0) | `fold.external_owners()`, `cmd_link()`/`cmd_unlink()`, `Dispatcher.push_items()`/`is_dirty()`/`record_link()`, `adapters/github/adapter — create_issue()`; plan `docs/plans/2026-07-28-one-owner-per-external-key.md` |
 
 Non-functional: no runtime dependencies beyond Python 3 + git; appends atomic under
 `PIPE_BUF` (body capped at `MAX_BODY = 2048`, `bin/worklog` line 31); corrupt input
@@ -353,6 +358,10 @@ Decisions not (yet) in ADRs, recorded in plans/spec:
 | Hooks, not hope | "A CLAUDE.md instruction holds maybe 80% of the time. A hook holds 100%." | spec §12; `hooks/exit-plan-capture.sh` |
 | Sidecars over frozen-doc rewrite | Would otherwise violate §15.8/§15.9 | `ia.is_frozen()`, `ia.normalize()` |
 | IA gates warn-only until Phase 5 | Soft rollout before hard-fail | `hooks/pre-commit` IA block comments |
+| Uniqueness on `(external.system, external.key)` is a constraint, not an identity change (v0.18.0) | The ULID stays the only primary key and no lookup is done by external key; a `UNIQUE` index coexists with a surrogate primary key. Written into the spec so the next reader does not "fix" it back as a §5.4 violation | `docs/worklog-spec.md:272`; `fold.external_owners()` docstring; plan `docs/plans/2026-07-28-one-owner-per-external-key.md` |
+| Sync **skips** contested items and exits 1, rather than refusing the whole run (v0.18.0) | Corruption needs *both* claimants pushed, so removing the set removes the path; every other item still syncs and pull still works — which is exactly what you want while repairing. Printed as its own block, not a `drift:` line, because drift is what operators skim and burying a live-corruption warning there reproduces the original silent failure in a new costume | `sync_dispatch.report_collisions()`, `push_items()`, `sync()` |
+| `unlink` reuses the `link` op with `external: {}` (v0.18.0) | The fold already applies whole-field LWW to `external`, so an empty value *is* the retraction. No new op means no fold change and an un-upgraded clone still folds it correctly. `{}` and never `null`, because `cmd_list`'s `.get("external", {})` default never fires on an existing null key | `bin/worklog — cmd_unlink()`; `fold._apply_mutations()` |
+| Create must return its own revision (v0.18.0) | A read-back after a mutation is a retryable failure *after* the mutation; with `op` still `create`, every dispatcher retry files another ticket. One call, or no atomicity | `adapters/github/adapter — create_issue()`; github#235 |
 | Branch guard + commit-msg hard-fail immediately, no warn period (v0.15.0) | A real incident (13 commits authored straight onto `main`, diverging from `origin/main` for hours) — "hooks enforce invariants, not hope"; `MERGE_HEAD` exempts reconciliation merges, `WORKLOG_SKIP_BRANCH_GUARD` exempts the three non-commit callers (doctor, CI backstop, integration-test assertions) | `hooks/pre-commit` branch-guard block; `hooks/commit-msg`; plan `docs/plans/2026-07-25-branch-discipline-hooks.md` |
 
 Conditions to revisit: a Lamport counter if clock-skew LWW ever bites (spec §16);
@@ -363,8 +372,8 @@ and platform render adapters (open item #98).
 
 | Component | Type | Responsibility | Inputs | Outputs | Depends on | Failure impact |
 |---|---|---|---|---|---|---|
-| `bin/worklog` | CLI (1206 lines) | All log writes; every subcommand | argv, stdin (status prose, plan drafts) | log events, docs, stdout | `ulid`, `fold`, lazy others | no writes possible |
-| `bin/fold.py` | Library (278 lines) | Derive state; the only interpreter of the log | log paths | `FoldResult` | stdlib | everything downstream |
+| `bin/worklog` | CLI (1274 lines) | All log writes; every subcommand | argv, stdin (status prose, plan drafts) | log events, docs, stdout | `ulid`, `fold`, lazy others | no writes possible |
+| `bin/fold.py` | Library (307 lines) | Derive state; the only interpreter of the log; **`external_owners()` (v0.18.0)**: the one-owner-per-remote-ticket index | log paths, item iterables | `FoldResult`, `(system, key) → [ids]` | stdlib | everything downstream |
 | `bin/ulid.py` | Library | Random + deterministic ULIDs | time/entropy or (system,key,rev,ts) | 26-char IDs | stdlib | ordering/idempotency |
 | `bin/canonical.py` | Library | Canonical JSON + 16-hex hash | item dict | hash | stdlib | echo suppression |
 | `bin/render_roadmap.py` | Generator | Byte-deterministic roadmap | log | markdown | `fold`, `ulid`, `viz_mermaid` | roadmap staleness gate |
@@ -474,16 +483,18 @@ sequenceDiagram
     Note over D: gate: ContractError aborts before any push
     D->>W: fold (subprocess)
     W-->>D: items JSON
-    loop each in-scope item (open OR hash-dirty OR --keys)
+    D->>D: external_owners(items); collisions = keys with >1 owner (v0.18.0)
+    Note over D: gate: every claimant skipped before the loop; sync() returns 1
+    loop each in-scope item (open OR hash-dirty OR key-dirty OR --keys)
         D->>D: outbound(): HASH_FIELDS + type degrade; canonical_hash
         alt hash == last_pushed_hash and not forced
             D->>D: skip (idempotent)
         else create/update
             D->>A: push {op, key, marker, item} (retry x3 on exit 4)
-            A->>T: gh issue create/edit
+            A->>T: POST repos/{repo}/issues (create) or gh issue edit (update)
             A-->>D: {key, url, rev}
-            D->>W: link <ulid> --system --key --url --rev (create only)
-            D->>D: last_pushed_hash = hash
+            D->>W: link <ulid> --system --key --url --rev --force (create only, fatal=False)
+            D->>D: last_pushed_hash = hash; last_pushed_key = key
         else closed with key
             opt hash-dirty (v0.12.1)
                 D->>A: push {op update, final item shape} before close
@@ -520,6 +531,35 @@ Close path (v0.12.1): a closing item whose canonical hash is dirty pushes an
 Rich ticket bodies (v0.13.0): `worklog ticket-body <ulid>` projects summary +
 epic/plan/milestone + graph edges (`ia_graph.ticket_body()`), used by the
 issue-description skill before push.
+
+**Collision gate (v0.18.0, Confirmed, `sync_dispatch.py — push_items(), lines
+363–372` and `report_collisions(), lines 338–361`).** Before the per-item loop,
+`external_owners(items)` is filtered to keys with more than one claimant. Every
+id in a contested set is skipped — *before* the `closed` branch is computed, so
+the dirty-update-then-close path is covered too — and `sync()` returns 1
+(`lines 583–585`). The placement is the whole point: inside the loop each item
+looks perfectly valid on its own, which is why github#226 was invisible from
+the log. The report prints as its own stderr block naming every claimant and the
+two-command repair, deliberately *not* as a `drift:` line, since drift is what
+operators skim. It fires under `--dry-run` too, because "zero creates on a dry
+run" is the documented migration acceptance gate.
+
+**Scope now includes key-dirty (v0.18.0, `is_dirty(), lines 171–186`).**
+`external` is not in `HASH_FIELDS`, so the content hash alone can never notice an
+unlink or a re-link — which made `worklog unlink` a silent no-op at sync time and
+left the damaged ticket unrepaired. The dispatcher records `last_pushed_key`
+alongside `last_pushed_hash` (`record_push(), lines 188–190`) and treats a change
+there as dirty. Guarded on `prev is not None` so clones whose state file predates
+the field do not see every item go dirty at once.
+
+**Auto-link can no longer abort a run (v0.18.0, `record_link(), lines 213–231`).**
+The ticket already exists remotely when the link is recorded, and create-vs-update
+is decided purely by `external.key` presence — so exiting there leaves a live
+ticket with no local link and the *next* run files a second one. The call now
+passes `--force` (the one-owner check cannot apply to a key the remote just
+handed us) and `fatal=False`; a failure becomes a drift note naming the repair,
+never a dead run. Regression: `tests/test_dispatch.py —
+TestOneOwnerPerKey.test_auto_link_after_create_is_never_blocked`.
 
 ## 8.4 Compaction (nightly, main only)
 
@@ -679,6 +719,55 @@ says only `reopen` may perform. `_resolve()` also converts the arbitrary
 `match[0]` pick on an ambiguous prefix into a refusal that names every candidate.
 Regression suite: `tests/test_resolve.py`.
 
+## 9.6 One local owner per remote ticket (v0.18.0)
+
+*(Numbered last; placed here because it reads as a continuation of the lifecycle
+above. §9.3–§9.5 keep their existing numbers so prior cross-references hold.)*
+
+Plain language: a work item may point at a ticket in someone else's tracker.
+Nothing ever checked that *two* items weren't pointing at the same one. When they
+are, every sync overwrites that ticket with whichever item changed last, forever.
+
+Why it converges on the wrong answer rather than oscillating (Confirmed,
+github#226, plan `docs/plans/2026-07-28-one-owner-per-external-key.md`):
+`.work/sync-state.json` is keyed by ULID only, so two owners get two independent,
+both-satisfiable `last_pushed_hash` slots and neither can see the other. The
+*correctly* linked item is hash-clean, so it is skipped forever and never repairs
+the damage; the wrong one keeps re-pushing. In the reported incident a cancelled
+duplicate marked a live P0 stakeholder-gating ticket **Done**, and hand-repairing
+the ticket did not hold — the next sync rewrote it, twice.
+
+The predicate is one shared helper, so the CLI and the dispatcher enforce the
+same rule from the same place (Confirmed, `bin/fold.py — external_owners(),
+lines 98–124`):
+
+| Design point | Choice | Why |
+|---|---|---|
+| Identity | `(system, str(key))`, never bare `key` | `ado:294` and `github:294` are unrelated tickets and a mid-migration repo legitimately holds both; adapters return ints, so `294` must not be a different ticket from `"294"` |
+| Return shape | *every* owner, not just duplicates | `link` needs "who else owns this", `sync` needs "which keys have >1". One filter each, no second traversal |
+| `link` guard | status-blind, self-excluding, `--force` overrides | a **cancelled** owner is among the most dangerous — sync pushes a full update against its key and then closes the ticket, which is exactly what marked the reported ticket Done. Guarding only open items would wave the same bug through with the two commands reordered. Self-excluded because re-linking an item to the key it already owns is normal (refreshing `--url`/`--rev`, re-running a partial migration, sync's own auto-link) |
+| Retraction | `unlink` writes `external: {}` through the existing `link` op | the fold already does whole-field LWW on `external`, so an empty value *is* the retraction — no new fold op, and a clone running an older fold applies it correctly too |
+| `{}` and never `null` | `cmd_list`'s reader | `.get("external", {})`'s default never fires when the key exists with a `None` value; a null there would raise `AttributeError` for every `worklog list` in the repo. `cmd_list` was additionally hardened to `(i.get("external") or {})` (`bin/worklog — cmd_list(), lines 340–351`) because a merge or hand edit can already produce that shape |
+
+Enforcement points (Confirmed):
+
+1. **Write time** — `bin/worklog — cmd_link(), lines 180–212`. Folds once, hands
+   the fold to `_resolve(item, r)` so the log is not folded twice (the documented
+   bulk-migration workflow links hundreds of items in a loop), then refuses with
+   the other owner's id *and title* plus the literal two-command repair.
+2. **Push time** — the dispatcher gate, §8.3.
+3. **Repair** — `bin/worklog — cmd_unlink(), lines 214–239`. Prints the freed
+   `system:key` and warns on stderr that trackers which merge rather than
+   overwrite (ADO tags) may still carry the `worklog:<ULID>` marker, so the next
+   *pull* could still attribute a remote change to this item.
+
+**On the spec tension (Confirmed):** `docs/worklog-spec.md:271` says "never key on
+`external.key`". That rule is about **identity** — the ULID is still the only
+primary key and no lookup here is ever done by external key. This is a uniqueness
+constraint on a nullable secondary attribute, which is a different thing. Both the
+helper's docstring and the spec now say so, to stop the next reader "fixing" it
+back.
+
 ## 9.3 Conflict lifecycle decision table
 
 | Local changed since last push | Remote changed | Dispatcher action |
@@ -788,7 +877,7 @@ inventory; doc_type and entity_type enums are disjoint
 | Module | Public surface | Error handling | Testing |
 |---|---|---|---|
 | `bin/worklog` | argparse subcommands (§14) | `sys.exit(str)` with actionable messages; validation before any write | taxonomy, ingest, link, status, snapshot, plugin, IA CLI wrappers |
-| `fold.py` | `fold(paths)`, `FoldResult`, `read_lines`, `dedupe_and_sort`, `OPEN/CLOSED_STATUSES`, `LEGACY_TYPE_MAP` | never raises on bad data; errors collected in `result.errors` | `test_fold` |
+| `fold.py` | `fold(paths)`, `FoldResult`, `read_lines`, `dedupe_and_sort`, `external_owners` (v0.18.0), `OPEN/CLOSED_STATUSES`, `LEGACY_TYPE_MAP` | never raises on bad data; errors collected in `result.errors`; `external_owners` tolerates missing/`None`/`{}` external blocks | `test_fold` (incl. `TestExternalOwners`) |
 | `ulid.py` | `new()`, `deterministic()`, `encode()`, `timestamp_ms()` | `ValueError` on bad entropy/timestamp | `test_ulid` |
 | `canonical.py` | `HASH_FIELDS`, `canonical_json()`, `canonical_hash()` | none needed (pure) | via `test_dispatch` |
 | `render_roadmap.py` | `render()`, `max_ev()`, `root_epic_id()` | lenient raw scans | `test_render_roadmap` |
@@ -807,7 +896,10 @@ so `--viz none` costs nothing; `adr.validate` is a **deliberate copy** of
 `schema/doc.schema.json` + `schema/entity.schema.json`
 (`tests/test_ia.py — TestSchemaSync`). `plugin/scripts/` mirrors `bin/` and
 `hooks/`; `tests/test_plugin.py` guards the mirror and the version lockstep
-(`bin/worklog` line 32: `VERSION = "0.16.0"`).
+(`bin/worklog` line 32: `VERSION = "0.18.0"`). New in v0.18.0: `sync_dispatch.py`
+imports `fold.external_owners` — the dispatcher's first import of a `fold`
+symbol, deliberate so the uniqueness predicate has exactly one implementation
+shared with `bin/worklog` (invariant "one hash, one fold, one owner index").
 
 # 13. Class-by-Class Design
 
@@ -821,11 +913,15 @@ consumed in-process).
 **`sync_dispatch.Dispatcher`**. Constructor:
 `(adapter, retry_base_delay=0.5, dry_run=False)`; loads `.work/sync-state.json`.
 Public methods: `capabilities()` (the gate — schema-validate plus the `{ulid}`
-substring check), `sync()` (capabilities → push → pull → save state → report),
-`push_items()`, `pull()`, `report()`. State managed: per-item `last_pushed_hash`,
-per-system `cursors`, counters, drift list. Side effects: subprocesses only; in
-`dry_run` the state file is never written. Exceptions: `ContractError` — caught
-in `main()` and reported as exit 1.
+substring check), `sync()` (capabilities → push → pull → save state → report;
+**returns 1 when `self.collisions` is non-empty**, v0.18.0), `push_items()`,
+`pull()`, `report()`, and (v0.18.0) `is_dirty()`, `record_push()`,
+`record_link()`, `report_collisions()`. State managed: per-item
+`last_pushed_hash` **and `last_pushed_key`** (v0.18.0), per-system `cursors`,
+counters, drift list, and `self.collisions` (`(system, key) → [ids]`, populated
+at the top of `push_items()`). Side effects: subprocesses only; in `dry_run` the
+state file is never written — but the collision gate still fires and still exits
+1. Exceptions: `ContractError` — caught in `main()` and reported as exit 1.
 
 **`sync_dispatch.ContractError`**. "An adapter broke the typed contract; the
 message names the field."
@@ -836,7 +932,7 @@ reason as the event dicts.
 # 14. API Design
 
 The CLI **is** the API. Global flags: `--actor` (defaults to `$USER`),
-`--version` (`worklog 0.17.1`, from `VERSION` at `bin/worklog` line 32, held in
+`--version` (`worklog 0.18.0`, from `VERSION` at `bin/worklog` line 32, held in
 lockstep with `plugin/.claude-plugin/plugin.json` by `tests/test_plugin.py`). All
 log writes go through `append()` — a single `O_APPEND` write,
 newline-terminated, self-healing a missing prior newline. Every subcommand whose
@@ -849,7 +945,8 @@ a full ULID or an unambiguous prefix, exiting on no match or ambiguity.
 | `update <item>` | mutate | `--status todo\|in_progress\|blocked`, `--priority`, `--title`, `--kind`, `--milestone`, `--add-label`, `--del-label` | 1 update event | "nothing to update"; `--status` refused on closed items → use `reopen`; no match / ambiguous prefix |
 | `close <item>` | close | `--status done\|cancelled`, `--resolution` | 1 close event | no match / ambiguous prefix |
 | `reopen <item>` | reopen a closed item | id or unambiguous prefix | 1 reopen event | not closed / no match / ambiguous prefix |
-| `link <item>` | record external identity | `--system --key` required; `--url --rev --hash` | 1 link event | no match / ambiguous prefix |
+| `link <item>` | record external identity | `--system --key` required; `--url --rev --hash`; `--force` (v0.18.0) | 1 link event | no match / ambiguous prefix; **key already owned by another item** (v0.18.0) unless `--force` |
+| `unlink <item>` (v0.18.0) | retract a link | id or unambiguous prefix | 1 link event setting `external: {}` | item has no external link |
 | `ingest <item>` | ingest remote change | `--system --key --rev --rev-ts-ms` required; `--set FIELD=VALUE` | 1 update event, deterministic `ev` | field/enum whitelist |
 | `conflict <item>` | record both-sides change | `--field --local --remote --remote-rev` | 1 conflict event | — |
 | `resolve <item>` | clear a conflict | `--field --take local\|remote` | 1 update event | no open conflict on field |
@@ -914,7 +1011,7 @@ Ancillary stores (plain JSON/YAML, not event logs — direct load/dump sanctione
 |---|---|---|---|
 | `.work/config.yml` | yes | all machine-readable settings | humans |
 | `.work/published.json` | yes | wiki page identity ledger (+ self-description after normalize) | `_register_published()`, wiki-publish skill, `ia.normalize` |
-| `.work/sync-state.json` | **gitignored** | per-clone `last_pushed_hash`, cursors, `adapter_path` | `Dispatcher._save_state()`, `cmd_adapter()` |
+| `.work/sync-state.json` | **gitignored** | per-clone `last_pushed_hash`, **`last_pushed_key`** (v0.18.0), cursors, `adapter_path` | `Dispatcher._save_state()`, `cmd_adapter()` |
 | `.work/suggestions.jsonl` | gitignored | classifier + IA edge proposals (propose-only) | classify skill; `ia-graph --seed`; `cmd_promote()` |
 | `docs/.index/_inventory.json` | yes | content inventory | `ia.write_inventory()` |
 | `docs/.index/_graph.json` | yes | traceability graph | `ia_graph.write_graph()` |
@@ -945,6 +1042,24 @@ the dispatcher never holds credentials. Retries: exit 4 → 3 retries with doubl
 backoff. Idempotency: marker `worklog:<ulid>` plus canonical-hash skip.
 Capability degradation: GitHub has no epic type, so epics push as `story` if
 available else `task`, with a drift note (`outbound()`).
+
+**Create is one call (v0.18.0, github#235; Confirmed, `adapters/github/adapter —
+create_issue(), lines 91–111`, called from `cmd_push(), lines 221–223`).** The
+push contract requires a `rev` in the response. `gh issue create` prints only the
+new issue URL, so the adapter used to make a *second* call — `gh issue view … 
+--json updatedAt` — to read the revision back. That read happens **after** the
+issue exists: a rate limit there exits 4 ("transient, retry me"), the dispatcher
+retries the whole push with `op` still `create`, and each retry files another
+issue. One transient failure, up to four live tickets. Create now posts to the
+REST endpoint `repos/{repo}/issues`, which returns `number`, `html_url` and
+`updated_at` together, leaving no window to fail in. The **update** path keeps its
+read-back deliberately: re-editing the same issue is idempotent, so a retry there
+costs a call, not a duplicate (`cmd_push()` emits `rev or issue_rev(repo, key)`).
+
+This and the ownership gate are the same rule stated twice, and it is the theme of
+the release: **nothing may fail or diverge between mutating shared remote state
+and recording what was mutated.** Failing after the mutation duplicates it
+(#235); recording it in two places at once corrupts it (#226).
 
 **GitHub PR merging** via `gh` in `merge-when-green.sh` (§8.6).
 
@@ -987,6 +1102,8 @@ credentials. Confirmed controls:
 | Credential leakage | adapters | credentials live in platform CLIs (`gh auth`), never argv/log | env hygiene |
 | Merge bypass | process | branch protection + merge-when-green never `--admin` (ADR-0003) | human override outside tooling |
 | Frozen history rewrite via "metadata fix" | IA normalize | sidecars only for frozen docs; `is_frozen()` | human hand-edit still possible; hooks warn |
+| Silent corruption of a *remote* record two items claim (v0.18.0, github#226) | `link` + dispatcher | `fold.external_owners()` uniqueness check at write time and a pre-loop skip + exit 1 at push time | a union merge of two branches that each linked the same key still lands both events; the gate catches it at the next sync rather than at merge (a merge-time hook check is filed, out of scope) |
+| Duplicate remote records from a retry after a partial mutation (v0.18.0, github#235) | GitHub adapter | create returns key+url+rev in one REST call; link recording is `fatal=False` | an adapter whose create is not atomic can still duplicate; the contract cannot enforce single-call create |
 
 Authorization: the git repository's own access control. AI-specific: skills are
 propose-only where they touch state (classifier + `ia-graph --seed` write
@@ -1007,6 +1124,12 @@ Error taxonomy, Confirmed:
   capabilities gate runs first, every run, before any push.
 - **IA drift**: check modes exit 1; pre-commit currently **warns** (Phase 5 will
   hard-fail). `trace-check` without `--strict` always warns.
+- **Shared-remote-state hazards (v0.18.0)**: a contested external key is neither
+  drift nor a validation error — it is data corruption in progress. It gets its
+  own stderr block, skips only the affected items, and makes `worklog sync` exit
+  1 so CI cannot pass over it. Conversely, a failure to *record* a mutation that
+  already happened remotely is downgraded to a drift note (`record_link(…,
+  fatal=False)`), because aborting there is what files the duplicate.
 
 Degradation ladder: no adapter → local-only, exit 0; adapter lacking `pull` →
 drift note; unsupported fields → drift note, never an error. Compensation:
@@ -1028,6 +1151,7 @@ No metrics stack — observability is *artifacts*, Confirmed:
 | Signal | Where | Producer |
 |---|---|---|
 | Sync outcome | `sync report: created=… conflicts=… deferred=…` + drift | `Dispatcher.report()` |
+| Contested external keys (v0.18.0) | stderr block `sync: N ticket(s) claimed by more than one item — NOT pushed (github#226)` + per-key claimants + repair commands; `worklog sync` exit 1 | `Dispatcher.report_collisions()` |
 | Unresolved conflicts | roadmap **Needs attention**; `worklog list` stderr | `render_roadmap.render()` |
 | Orphans / corrupt lines | fold stderr warnings; roadmap Needs attention | `fold.main()` |
 | Work-in-flight age | status report `in_progress` age_days | `_status_facts()` |
@@ -1073,13 +1197,11 @@ There is no deployed service. "Deployment" is three widening circles, Confirmed:
    01KY6037BN).
 2. **Claude Code plugin** — `plugin/` packages skills, `/worklog:*` commands,
    hook wiring (`plugin/hooks/hooks.json`), and canonical script copies; version
-   `0.17.1` in `plugin/.claude-plugin/plugin.json` locked to `bin/worklog VERSION`
-   by `tests/test_plugin.py`. MIT LICENSE shipped. **Drift (Confirmed):**
-   `README.md`'s repo-layout table row still reads "v0.16.0" against a
-   `0.17.1` VERSION — now two releases stale, the same recurring cosmetic gap
-   noted at v0.14.0 through v0.17.0; tracked in the code walkthrough's Gaps
-   section rather than fixed here (this document is generated, not
-   hand-patched — `readme` is a separate `release.sync_docs` target).
+   `0.18.0` in `plugin/.claude-plugin/plugin.json` locked to `bin/worklog VERSION`
+   by `tests/test_plugin.py`. MIT LICENSE shipped. **Drift closed (Confirmed):**
+   `README.md`'s repo-layout table row now reads "v0.18.0" and matches VERSION —
+   the recurring cosmetic staleness noted at v0.14.0 through v0.17.1 is gone at
+   this commit.
 3. **CI** — `worklog.yml` (invariants job re-runs the pre-commit script with
    `WORKLOG_SKIP_BRANCH_GUARD=1`, since the checkout runs with no commit in
    flight; a PR-scoped step added in v0.15.0 walks
@@ -1095,7 +1217,7 @@ walkthrough.
 
 # 28. Testing Strategy
 
-20 stdlib-`unittest` suites, no third-party test dependencies, run as
+21 stdlib-`unittest` suites, no third-party test dependencies, run as
 `for t in tests/test_*.py; do python3 "$t"; done` (README). Categories,
 Confirmed:
 
@@ -1107,6 +1229,28 @@ Confirmed:
   suppression, taxonomy ingest, dirty-close update-before-close, schema-mirror,
   orphan skip) against `adapters/fake/adapter`; `test_adapter_contract.py`
   banned-token dumbness scan.
+- **Adapter call sequence (v0.18.0)**: `test_github_adapter.py` — the first suite
+  to test a real adapter end to end, by putting a **stub `gh` on `PATH`** that
+  appends every argv it receives to a file and replays canned responses keyed by
+  the first two argv words. No network, no live repo. It asserts *which* calls
+  happen and *in what order*, because github#235 was never a wrong output — it
+  was a call that happened at the wrong moment. Cases: create reads nothing
+  afterwards; a rate-limited read cannot duplicate the issue; create carries
+  title/body/labels; a failed create reports the transient code and files
+  nothing; update still edits-then-reads and is retry-idempotent; the push
+  response validates against the schema.
+- **One owner per remote ticket (v0.18.0)**: `test_fold.py — TestExternalOwners`
+  (int/str key normalization, per-system separation, keyless items absent,
+  ULID-sorted ids so "the later link is usually the mistake" holds);
+  `test_link.py — TestOneOwnerPerKey` + `TestUnlink` (refuses a key another item
+  owns, refuses it even when that owner is **closed**, allows re-linking the same
+  item, allows the same key on a different system, `--force` bypasses; unlink
+  clears `external` and `worklog list` still works, unlink frees the key,
+  unlink warns about the leftover marker, unlink without a link exits non-zero);
+  `test_dispatch.py — TestOneOwnerPerKey` (contested ticket never pushed and
+  never closed by a cancelled claimant, healthy items in the same run still push,
+  `--dry-run` also fails, unlink frees the ticket and the survivor re-pushes, an
+  unlinked open item re-enters scope, auto-link after create is never blocked).
 - **PR simulation**: `test_integration.py` — throwaway git repos with real
   branches, union merges, armed hooks.
 - **Compaction safety**: `test_compact.py` (fold preserved, snapshots outsort
@@ -1127,9 +1271,20 @@ Confirmed:
   promote, plugin mirror/version lockstep.
 
 Coverage: CI gate ≥80% on `bin/*.py` (subprocess-aware via
-`coverage.process_startup()` in a `.pth`), target 95%. 19 → 20 suites at
-v0.17.1, the first new suite since v0.15.0: `tests/test_resolve.py` ships with
-the `_resolve()` fix, per the CLAUDE.md rule that new logic ships with tests.
+`coverage.process_startup()` in a `.pth`), target 95%. 20 → 21 suites at
+v0.18.0 (`tests/test_github_adapter.py`, 173 lines), after 19 → 20 at
+v0.17.1 (`tests/test_resolve.py`), per the CLAUDE.md rule that new logic ships
+with tests.
+
+**Manufacturing the duplicate (v0.18.0, worth copying).** `TestOneOwnerPerKey`
+cannot create a contested key through the normal CLI any more — the new guard
+refuses it. It goes through `link --force` rather than hand-writing a raw JSONL
+line, and the reason is recorded in the helper's docstring: the fold orders by
+`ev`, so a synthetic high `ev` sorts *after* a real later `unlink` and silently
+swallows it, making the repair tests pass for the wrong reason. `--force` is also
+exactly what a git union merge of two branches that each linked the same key
+looks like. Contrast `TestOrphanNeverPushed`, which *does* write a raw line,
+because there is no CLI path to a fold orphan at all.
 `tests/test_dispatch.py — TestOrphanNeverPushed` was also rewritten in the same
 release, and the reason is the fix itself: it used to manufacture a fold orphan
 by running `worklog update` against a nonexistent id, which `_resolve()` now
@@ -1161,6 +1316,8 @@ worklog ia-render`.
 | Stop hook blocks a finished session | tree changed with no todo event | record the item or state why none applies; settle via 2 s recheck |
 | IA pre-commit WARNINGs | metadata / inventory / render drift | `worklog ia-index` (or normalize + inventory + render separately) |
 | Unlinked evidence WARNING | closed items without plan/ticket/PR | `worklog trace-check`; link plan on create, ticket via sync, PR via `link-pr` |
+| `sync` exits 1 with "claimed by more than one item" (v0.18.0) | two items own one external key | read the printed claimants, `worklog unlink <the wrong one>` (the block suggests the later-linked id as the likely mistake), then `worklog sync --keys <key>` to force the surviving owner back over the damaged ticket — the second step is required because `external` is not in `HASH_FIELDS`, so unlinking the impostor does **not** make the survivor dirty |
+| `sync` reports "created X but could not record the link" (v0.18.0) | the ticket exists remotely, the log does not know | link it by hand (`worklog link <ulid> --system … --key … --force`) **before** the next sync, or that run files a second ticket |
 
 # 31. Risks, Tradeoffs, and Technical Debt
 
@@ -1178,6 +1335,15 @@ worklog ia-render`.
 | ~~`close`/`update` don't resolve ID prefixes~~ | **fixed in v0.17.1** — shared `_resolve()` backs close/update/link/reopen/resolve/show; ambiguous prefixes refused by name | — | — | closed (#123); regression suite `tests/test_resolve.py` |
 | Phantom items already in the log | the fix stops new orphans, it does not retract old ones. `worklog fold` at v0.17.1 still returns two ids that are not 26-char ULIDs: `01KYA8MD` (status `done`, an 8-char prefix close — the exact bug #123 describes) and `01KXSP277AE68GPTHC1QJV1NX` (25 chars, cancelled, `resolution: "orphan from id typo; neutralized"`) | confirmed | low | log is append-only, so removal is a `compact.py` job; neither orphan carries an unresolved external key today |
 | `banner()` mislabels frozen "current" docs | reader-plane banner shows every frozen doc whose page is titled "current" as a status report regardless of `doc_type` | confirmed | low | filed #137, verified on 12/14 published plan pages, not yet fixed |
+| ~~Two items may own one remote ticket~~ | **fixed in v0.18.0** — `fold.external_owners()` behind a write-time refusal in `link`, a pre-loop skip + exit 1 in `sync`, and a `unlink` retraction | — | — | closed (github#226); suites `test_fold.TestExternalOwners`, `test_link`, `test_dispatch.TestOneOwnerPerKey` |
+| ~~A rate-limited read-back after create files duplicate issues~~ | **fixed in v0.18.0** — GitHub create is one REST call returning number+url+rev | — | — | closed (github#235); suite `tests/test_github_adapter.py` |
+| Merge-time duplicate ownership not caught (v0.18.0) | the guards run at `link` and at `sync`; a git union merge of two branches that each linked the same key still lands both events, and nothing notices until the next sync | confirmed | medium | filed #237; the sync gate contains the damage (it skips rather than pushes), so the residual exposure is a delayed, loud failure rather than a silent one |
+| `--keys` can force a contested key into scope by external key (v0.18.0) | `--keys` matches on `ext.get("key")` without disambiguating the system or the owner | confirmed | low | filed #239; the collision gate runs first and blocks the whole set, so this is a usability gap, not a corruption path today |
+| Two sessions in one working directory (v0.18.0) | the reporter's contributing factor in github#226 — concurrent agents sharing a checkout interleave writes and each other's git state | confirmed | medium | filed #236; mitigation today is process (separate git worktrees per agent), not code |
+| `conflict`/`resolve` accept arbitrary field names | a typo or a non-syncable field can be recorded as a conflict | confirmed | low | filed #240 |
+| A ticket deleted remotely retries forever | adapter exit 3 clears `last_pushed_hash` and never clears the external link, so the item re-pushes every run | confirmed | low | filed #241 |
+| Compaction undone by a branch spanning it | a branch created before a compaction re-introduces the pre-compaction lines on merge; the fold is still correct, the size win is lost | confirmed | low | filed #243 |
+| Release procedure omits the post-publish re-index | wiki urls are backfilled into the inventory only by an `ia-index` run **after** publishing; skipping it leaves the inventory without them | confirmed | low | filed #224; the release skill's doc-sync steps now run `ia-index` after the wiki publish |
 
 # 32. Implementation Plan (extension roadmap)
 
@@ -1197,6 +1363,15 @@ items and in-code TODOs):
    next compaction (§31).
 4. **Fix `banner()` doc_type mislabeling** (#137): frozen "current"-titled pages
    render as status reports regardless of actual `doc_type`.
+4b. **The github#226 follow-up set** (filed v0.18.0, none started): merge-time
+   duplicate-ownership check (#237), name the ticket fields sync is about to
+   overwrite before it does (#238), one-item-per-ticket when forcing `--keys`
+   (#239), field-name validation on `conflict`/`resolve` (#240), stop retrying a
+   ticket that no longer exists remotely (#241), warn at plan capture when a task
+   title references a ticket number (#242), compaction undone by a branch that
+   spans it (#243), and the process one — two sessions in one working directory
+   (#236). Recommended order: #237 first (it closes the last silent path into the
+   state #226 describes), then #241 and #239, then the rest.
 5. **Configurable work-item field model** (#108 / 01KY5NE0ZYGBWG44N0KPEBFCZ8):
    optional fields (estimate, risk, effort, value, confidence, owner, due_date,
    acceptance_criteria, blocked_by/blocks) behind `work_item_fields` config.
@@ -1209,6 +1384,9 @@ Critical path: of the two found-while-building bugs, #123 landed in v0.17.1 and
 #137 (cosmetic, banner labelling only) is now the sole remaining one — no longer
 release-blocking; Phase 5 hard-fail should
 land before large teams depend on IA banners; field model is independent of IA.
+v0.18.0 closed the two live data-corruption paths (#226, #235) and filed eight
+follow-ups behind them; #237 is the only one of those on the corruption critical
+path.
 
 # 33. Requirement-to-Design Traceability
 
@@ -1218,7 +1396,8 @@ land before large teams depend on IA banners; field model is independent of IA.
 | R2 | all reads | `fold.fold` | items | list/show/fold | `test_fold` | stderr warns |
 | R3 | commit | `render_roadmap.render` | roadmap.md | roadmap-render | `test_render_roadmap` | pre-commit diff |
 | R4 | §8.2 | `plan_capture` + `cmd_plan_capture` | plan doc + creates | plan-capture | `test_plan_capture`, integration plan PRs | ExitPlanMode hook |
-| R5 | §8.3 | `sync_dispatch` | sync-state.json | sync, adapter check | `test_dispatch` | sync report |
+| R5 | §8.3 | `sync_dispatch` | sync-state.json (`last_pushed_hash` + `last_pushed_key`) | sync, adapter check | `test_dispatch`, `test_github_adapter` | sync report |
+| R16 | §9.6 | `fold.external_owners` + `cmd_link`/`cmd_unlink` + `Dispatcher.push_items` | `item.external` | link `--force`, unlink, sync | `test_fold.TestExternalOwners`, `test_link`, `test_dispatch.TestOneOwnerPerKey` | collision block + exit 1 |
 | R6 | §8.3 pull | `ulid.deterministic` + `cmd_ingest` | update event w/ src | ingest | `test_ulid`, `test_ingest` | dedupe count |
 | R7 | §9.3 | `cmd_conflict`/`cmd_resolve` + fold | `_conflicts` | conflict/resolve | `test_fold` conflict tests | Needs attention |
 | R8 | §8.4 | `compact.compact` | snapshots + watermark | compact --yes | `test_compact` | compact commit |
@@ -1254,7 +1433,10 @@ From spec §17 (still open) plus gaps found writing this document:
 
 **Mermaid diagram index:** §4 system context; §5 logical architecture + event-log
 data flow; §8.2 plan-capture sequence; §8.3 sync sequence; §8.7 IA pipeline;
-§9.2 item state diagram; §10 ER diagram; §15 data lifecycle.
+§9.2 item state diagram; §10 ER diagram; §15 data lifecycle. §9.6 is table-driven
+rather than diagrammed on purpose — the rule is a uniqueness constraint, not a
+flow, and a diagram of "two arrows into one box" would add nothing the sync
+sequence in §8.3 does not already show.
 
 **Example event lines** (spec §5.1, shapes confirmed against `cmd_add`/`cmd_ingest`):
 
@@ -1266,6 +1448,59 @@ data flow; §8.2 plan-capture sequence; §8.3 sync sequence; §8.7 IA pipeline;
 **Exit-code catalog (adapter contract §3.6):** 0 success · 2 auth (abort) ·
 3 not-found (re-push next run) · 4 transient (retry ×3) · 5 remote conflict
 (record) · 1 other (drift, continue).
+
+**v0.18.0 release highlights (Confirmed against changelog / plan / code —
+`git log v0.17.1..v0.18.0`):**
+
+The unifying theme, stated once because every item below is a variation on it:
+**nothing may fail or diverge between mutating shared remote state and recording
+what was mutated.** Two items owning one ticket is divergence in the *recording*;
+a retryable failure after `gh` already filed an issue is failure in the *window*.
+Both produce duplicate or corrupted remote records that the local log cannot see.
+
+- **Fix, one owner per remote ticket** (github#226, plan
+  `docs/plans/2026-07-28-one-owner-per-external-key.md`, PR #234). Live data
+  corruption: two items owned `ado:294`, sync pushed both, and a cancelled
+  duplicate marked a live P0 stakeholder-gating ticket **Done**. Hand-repair did
+  not hold — the next sync rewrote it, twice. Full analysis in §9.6. Three
+  enforcement points: `fold.external_owners()` (the shared predicate),
+  `cmd_link()`'s status-blind refusal with `--force` escape, and the dispatcher's
+  pre-loop skip + exit 1.
+- **New subcommand, `worklog unlink <item>`** — the one correction an append-only
+  log could not express. Writes `external: {}` through the existing `link` op, so
+  there is no new fold op and an un-upgraded clone folds the retraction
+  correctly. Warns on stderr that the tracker may still carry the
+  `worklog:<ULID>` marker.
+- **Fix, sync notices a changed link.** `external` is not in `HASH_FIELDS`, so
+  content hashing alone made `unlink` a silent no-op at sync time. `is_dirty()`
+  now also compares `last_pushed_key`, guarded so clones predating the field do
+  not re-push everything at once.
+- **Fix, auto-link can never abort a run.** `record_link()` passes `--force` and
+  `fatal=False`; dying between "remote created" and "link recorded" is what makes
+  the *next* run file a second live ticket.
+- **Fix, `worklog list` is null-safe** on `external` — `(i.get("external") or {})`,
+  because a merge or hand edit can already produce a null there and the `.get`
+  default never fires when the key exists.
+- **Fix, GitHub adapter files an issue in one call** (github#235, PR #245). The
+  contract's `rev` used to require a second `gh issue view` **after** the issue
+  existed; a rate limit there exits 4, the dispatcher retries with `op` still
+  `create`, and each retry filed another issue — one transient failure, up to
+  four live duplicates. `create_issue()` uses the REST endpoint, which returns
+  number + url + `updated_at` together. The update path keeps its read-back on
+  purpose (idempotent).
+- **Tests: 20 → 21 suites.** New `tests/test_github_adapter.py` (173 lines) stubs
+  `gh` on `PATH` and asserts which calls happen and in what order — #235 was a
+  call at the wrong moment, not a wrong output. Plus `TestExternalOwners` in
+  `test_fold.py`, `TestOneOwnerPerKey`/`TestUnlink` in `test_link.py`, and
+  `TestOneOwnerPerKey` in `test_dispatch.py`.
+- **Nine follow-ups filed, none started** (#236–#243 plus #235 which shipped) —
+  see §31 and §32 item 4b. Deliberately out of scope this release: a repair or
+  merge command, shared-ownership support, a new fold op, a sync-state schema
+  migration.
+- `docs/worklog-spec.md` gained one line reconciling the uniqueness constraint
+  with §9.2's "never key on `external.key`" identity rule. No event-format or
+  adapter-contract change; the sync-state addition is additive and needs no
+  migration.
 
 **v0.17.1 release highlights (Confirmed against changelog / plan / code —
 `git log v0.17.0..v0.17.1`, four commits plus merges):**
@@ -1452,21 +1687,26 @@ data flow; §8.2 plan-capture sequence; §8.3 sync sequence; §8.7 IA pipeline;
 
 ## Closing summary
 
-**Top architectural risks:** (1) the hosted-platform union-merge gap;
-(2) compaction as the single rewriting operation — well-gated, but the one
-place state loss is possible; (3) IA gates still warn-only until Phase 5;
-(4) labels and remote-origin tickets still don't pull (deliberate read-safety);
-(5) of the two correctness bugs found while building artifact pages, ID-prefix
-resolution (#123) is fixed in v0.17.1 and banner mislabeling (#137) — cosmetic —
-remains open; the phantom items the old prefix path already wrote are still in
-the log (§31).
+**Top architectural risks:** (1) the hosted-platform union-merge gap — now with a
+sharper edge, since a union merge is the one remaining silent path to two items
+owning one ticket (#237, §31); (2) compaction as the single rewriting operation —
+well-gated, but the one place state loss is possible; (3) IA gates still
+warn-only until Phase 5; (4) labels and remote-origin tickets still don't pull
+(deliberate read-safety); (5) of the two correctness bugs found while building
+artifact pages, ID-prefix resolution (#123) is fixed in v0.17.1 and banner
+mislabeling (#137) — cosmetic — remains open; the phantom items the old prefix
+path already wrote are still in the log (§31). The two live data-corruption paths
+(#226, #235) are closed as of v0.18.0.
 
 **Immediate decisions required:** Phase 5 hard-fail timing; amend spec §10.5 to
 the shipped sync flags or schedule the flags (Open Question 5); decide ADO
 adapter timing given the recorded caveats; decide whether the next compaction
-should sweep the two pre-existing orphan items.
+should sweep the two pre-existing orphan items; decide whether the merge-time
+ownership check (#237) blocks the next release or waits, given that the sync gate
+already contains the damage.
 
-**Recommended implementation order:** §32 items 1→2→3→4.
+**Recommended implementation order:** §32 items 1→2→3→4→4b (#237 first within
+4b).
 
 **Information still needed from stakeholders:** multi-repo requirements (Open
 Question 3).
