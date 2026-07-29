@@ -2,6 +2,10 @@
 
 _The evidence chain: plan → item → ticket → code → release, forward and backward. Generated from `docs/.index/_graph.json`; do not edit._
 
+### Release v0.18.0
+`01KYNKBCNS8WY5BH2B7EDBHMF1` · status: done
+- targets: release/v0.18.0
+
 ### Log compaction is silently undone by any branch that spans it
 `01KYNHEW47G49CWZ9SS9ABQ2VG` · status: todo
 - references: [github#243](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/243)
@@ -35,8 +39,9 @@ _The evidence chain: plan → item → ticket → code → release, forward and 
 - references: [github#236](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/236)
 
 ### GitHub adapter can file duplicate issues when rate-limited mid-create
-`01KYNHEV1BJ48RKWHTXCJYVRAF` · status: todo
+`01KYNHEV1BJ48RKWHTXCJYVRAF` · status: done
 - references: [github#235](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/235)
+- targets: release/v0.18.0
 
 ### Add a command to undo a link
 `01KYND4SNPXVR1W4GQA453VB4G` · status: done
