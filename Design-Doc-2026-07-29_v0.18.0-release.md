@@ -1,6 +1,5 @@
 > **Snapshot** of release v0.18.0 (2026-07-29) — frozen record. The current version is [[Design-Doc]].
 
-
 # Worklog — Software Design Document
 
 # 1. Document Overview

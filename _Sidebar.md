@@ -2,16 +2,20 @@
 
 - [[Roadmap]]
 - [[Design-Doc]] · [[Code-Walkthrough]]
-- Plan: [[Plan-ia-content-model]]
+- Plan: [[Plan-doc-provenance-and-verification]]
 - Plan: [[Plan-ticket-sync-and-init-detection]]
 - [[ADR-0001-event-log-fold-union-merge]]
 - [[ADR-0002-skill-based-edges-typed-contract]]
 - [[ADR-0003-green-gates-merge]]
+- [[ADR-0004-clearing-a-dead-ticket-link-stays-a-huma]]
+- [[ADR-0005-no-custom-merge-driver-for-the-event-log]]
+- [[ADR-0006-resurrected-events-are-not-always-cosmet]]
+- [[ADR-0007-the-compaction-watermark-is-per-item]]
 
 ### History
 
 - [[Index-Releases]]
-- Latest snapshot: [[Roadmap-2026-07-29_v0.18.0-release]]
+- Latest snapshot: [[Roadmap-2026-08-03_v0.20.0-release]]
 - [[Index-Status]]
 - [[Index-Decisions]]
 

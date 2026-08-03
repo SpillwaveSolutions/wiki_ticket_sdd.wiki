@@ -1,6 +1,5 @@
 > **Snapshot** of release v0.18.0 (2026-07-29) — frozen record. The current version is [[Code-Walkthrough]].
 
-
 # Worklog — Code Walkthrough
 
 The guided tour a new team member reads on day one. Every claim is anchored in
