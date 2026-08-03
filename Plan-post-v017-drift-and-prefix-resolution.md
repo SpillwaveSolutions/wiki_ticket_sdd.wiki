@@ -1,4 +1,4 @@
-> **Current** — the latest status report. Reports freeze once published; corrections appear in later reports.
+> **Current** — completed plan; plans are frozen once written, a changed design gets a new plan.
 
 # Clear post-v0.17.0 drift and fix the prefix-ULID log corruption (#123)
 

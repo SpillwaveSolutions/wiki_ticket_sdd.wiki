@@ -2,6 +2,29 @@
 
 _What shipped, with the frozen evidence for each release. Generated; do not edit._
 
+## v0.20.0 — 2026-08-03
+
+- Design: [[Code-Walkthrough-2026-08-03_v0.20.0-release]]
+- Design: [[Design-Doc-2026-08-03_v0.20.0-release]]
+- Roadmap snapshot: [[Roadmap-2026-08-03_v0.20.0-release]]
+- Shipped: trace-check --strict ignores its own released-milestone scope (#291)
+- Shipped: Frozen plan pages render a status-report banner that ignores the plan's own status (#292)
+- Shipped: Cut release v0.20.0
+
+## v0.19.1 — 2026-08-02
+
+- Design: [[Code-Walkthrough-2026-08-02_v0.19.1-release]]
+- Design: [[Design-Doc-2026-08-02_v0.19.1-release]]
+- Roadmap snapshot: [[Roadmap-2026-08-01_v0.19.1-release]]
+- Shipped: Cut release v0.19.1
+- Shipped: Run the v0.19.1 release doc sync
+- Shipped: Run the v0.19.1 release doc sync
+
+## v0.19.0 — 2026-08-01
+
+- Roadmap snapshot: [[Roadmap-2026-08-01_v0.19.0-release]]
+- Shipped: Cut release v0.19.0
+
 ## v0.18.0 — 2026-07-29
 
 - Design: [[Code-Walkthrough-2026-07-29_v0.18.0-release]]

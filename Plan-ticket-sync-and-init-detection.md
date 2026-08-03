@@ -1,4 +1,4 @@
-> **Current** — the latest status report. Reports freeze once published; corrections appear in later reports.
+> **Current** — plan not yet started; plans are frozen once written, a changed design gets a new plan.
 
 # Ticket sync (push-only) + init system detection
 

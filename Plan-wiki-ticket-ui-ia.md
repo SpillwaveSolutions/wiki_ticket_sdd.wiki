@@ -1,4 +1,4 @@
-> **Current** — the latest status report. Reports freeze once published; corrections appear in later reports.
+> **Current** — completed plan; plans are frozen once written, a changed design gets a new plan.
 
 # WikiTicket UI — IA-aware project status dashboard (new repo `../wiki_ticket_sdd_ui`)
 

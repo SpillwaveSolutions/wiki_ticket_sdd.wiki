@@ -1,4 +1,4 @@
-> **Current** — the latest status report. Reports freeze once published; corrections appear in later reports.
+> **Current** — completed plan; plans are frozen once written, a changed design gets a new plan.
 
 # One local owner per remote ticket (#226)
 
