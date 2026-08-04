@@ -1,4 +1,4 @@
-> **Current** — plan in flight; plans are frozen once written, a changed design gets a new plan.
+> **Current** — completed plan; plans are frozen once written, a changed design gets a new plan.
 
 # Git provenance on generated docs, and the verifier it enables
 

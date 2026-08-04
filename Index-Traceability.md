@@ -2,26 +2,36 @@
 
 _The evidence chain: plan → item → ticket → code → release, forward and backward. Generated from `docs/.index/_graph.json`; do not edit._
 
+### Cut v0.21.0 release
+`01KZ5CZ2JGGGY1G6QBKFBXW4AW` · status: in_progress
+- targets: release/v0.21.0
+
+### Design-docs regeneration does not verify its own citations
+`01KZ4EETMXD1JQMDFA97HSZQM4` · status: done
+
+### Sync's dry run does not report the field overwrites a close would make
+`01KZ31DGAQ2YDP6RMEMVNAWABH` · status: todo
+
 ### Add a full-length commit helper that mirrors the existing environment contract
-`01KZ30X6JEXH4TTKHDNV3ZW0Q2` · status: todo
+`01KZ30X6JEXH4TTKHDNV3ZW0Q2` · status: done
 - belongs-to: Stamp the authoring commit onto plans, status reports and new decision records
 - references: [github#316](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/316)
 - produced-by: [[Plan-doc-provenance-and-verification]]
 
 ### Separate a fabricated citation from one that merely drifted
-`01KZ30X6JEWCD74E81Y555DAYP` · status: todo
+`01KZ30X6JEWCD74E81Y555DAYP` · status: done
 - belongs-to: Verify document citations against the commit the document was written against
 - references: [github#315](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/315)
 - produced-by: [[Plan-doc-provenance-and-verification]]
 
 ### Document the two new fields in the document schema
-`01KZ30X6JEH1Z7D5AC5ZAMM5V8` · status: todo
+`01KZ30X6JEH1Z7D5AC5ZAMM5V8` · status: done
 - belongs-to: Stamp the authoring commit onto plans, status reports and new decision records
 - references: [github#314](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/314)
 - produced-by: [[Plan-doc-provenance-and-verification]]
 
 ### Verify document citations against the commit the document was written against
-`01KZ30X6JEF29Z5AEEWXBSJWHV` · status: todo
+`01KZ30X6JEF29Z5AEEWXBSJWHV` · status: done
 - belongs-to: Git provenance on generated docs, and the verifier it enables
 - references: [github#313](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/313)
 - contains: Record that document provenance depends on merge commits, not squash merges
@@ -30,13 +40,13 @@ _The evidence chain: plan → item → ticket → code → release, forward and 
 - produced-by: [[Plan-doc-provenance-and-verification]]
 
 ### Refuse to fall back to the current checkout when the recorded commit cannot be resolved
-`01KZ30X6JEETVQZG7YYFM7B998` · status: todo
+`01KZ30X6JEETVQZG7YYFM7B998` · status: done
 - belongs-to: Verify document citations against the commit the document was written against
 - references: [github#312](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/312)
 - produced-by: [[Plan-doc-provenance-and-verification]]
 
 ### Stamp the authoring commit onto plans, status reports and new decision records
-`01KZ30X6JECK0M9G04ZHMS4SMA` · status: todo
+`01KZ30X6JECK0M9G04ZHMS4SMA` · status: done
 - belongs-to: Git provenance on generated docs, and the verifier it enables
 - references: [github#311](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/311)
 - contains: Document the two new fields in the document schema
@@ -44,25 +54,25 @@ _The evidence chain: plan → item → ticket → code → release, forward and 
 - produced-by: [[Plan-doc-provenance-and-verification]]
 
 ### Record that document provenance depends on merge commits, not squash merges
-`01KZ30X6JEBXN08HQTQ77ESSTV` · status: todo
+`01KZ30X6JEBXN08HQTQ77ESSTV` · status: done
 - belongs-to: Verify document citations against the commit the document was written against
 - references: [github#310](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/310)
 - produced-by: [[Plan-doc-provenance-and-verification]]
 
 ### Run the backfill from the release routine rather than a git hook
-`01KZ30X6JE8542ERDW1B8A9P8H` · status: todo
+`01KZ30X6JE8542ERDW1B8A9P8H` · status: done
 - belongs-to: Backfill the merge commit onto documents once they land on the default branch
 - references: [github#309](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/309)
 - produced-by: [[Plan-doc-provenance-and-verification]]
 
 ### Record build provenance once on the publish manifest rather than on every rendered page
-`01KZ30X6JE1ERVS43QVXEEGVXA` · status: todo
+`01KZ30X6JE1ERVS43QVXEEGVXA` · status: done
 - belongs-to: Git provenance on generated docs, and the verifier it enables
 - references: [github#308](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/308)
 - produced-by: [[Plan-doc-provenance-and-verification]]
 
 ### Backfill the merge commit onto documents once they land on the default branch
-`01KZ30X6JE0QSQF6BE8S0YRPBW` · status: todo
+`01KZ30X6JE0QSQF6BE8S0YRPBW` · status: done
 - belongs-to: Git provenance on generated docs, and the verifier it enables
 - references: [github#307](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/307)
 - contains: Run the backfill from the release routine rather than a git hook
@@ -81,13 +91,13 @@ _The evidence chain: plan → item → ticket → code → release, forward and 
 - produced-by: [[Plan-doc-provenance-and-verification]]
 
 ### Keep the newest event object during the scan without changing the existing helper's signature
-`01KZ30X6JDSYHB6FQB7RRCGKQQ` · status: todo
+`01KZ30X6JDSYHB6FQB7RRCGKQQ` · status: done
 - belongs-to: Record on the roadmap which commit its data came from
 - references: [github#304](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/304)
 - produced-by: [[Plan-doc-provenance-and-verification]]
 
 ### Pin the rule that a roadmap snapshot inherits the roadmap's provenance
-`01KZ30X6JDHPRBESZDQ2CSNJZ2` · status: todo
+`01KZ30X6JDHPRBESZDQ2CSNJZ2` · status: done
 - belongs-to: Record on the roadmap which commit its data came from
 - references: [github#303](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/303)
 - produced-by: [[Plan-doc-provenance-and-verification]]
@@ -101,7 +111,7 @@ _The evidence chain: plan → item → ticket → code → release, forward and 
 - produced-by: [[Plan-doc-provenance-and-verification]]
 
 ### Record on the roadmap which commit its data came from
-`01KZ30X6JD06D11ACPVF8Q5GMW` · status: todo
+`01KZ30X6JD06D11ACPVF8Q5GMW` · status: done
 - belongs-to: Git provenance on generated docs, and the verifier it enables
 - references: [github#301](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/301)
 - contains: Pin the rule that a roadmap snapshot inherits the roadmap's provenance
@@ -109,7 +119,7 @@ _The evidence chain: plan → item → ticket → code → release, forward and 
 - produced-by: [[Plan-doc-provenance-and-verification]]
 
 ### Git provenance on generated docs, and the verifier it enables
-`01KZ30X6HZ6FKJXJX386J44CB1` · status: todo
+`01KZ30X6HZ6FKJXJX386J44CB1` · status: done
 - references: [github#300](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/300)
 - contains: Record on the roadmap which commit its data came from
 - contains: Hash the document body, not the whole file, when deciding what to republish
@@ -120,7 +130,7 @@ _The evidence chain: plan → item → ticket → code → release, forward and 
 - produced-by: [[Plan-doc-provenance-and-verification]]
 
 ### Correct the v0.20.0 republish claim in the next release notes
-`01KZ2PJZF067ZS4YW231C1FM28` · status: todo
+`01KZ2PJZF067ZS4YW231C1FM28` · status: done
 - references: [github#299](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/299)
 
 ### Cut release v0.20.0
@@ -128,7 +138,7 @@ _The evidence chain: plan → item → ticket → code → release, forward and 
 - targets: release/v0.20.0
 
 ### Generated design docs quote code that no longer exists; nothing verifies their claims
-`01KZ2M75CEXBQHFN1AG1Z8A2YB` · status: todo
+`01KZ2M75CEXBQHFN1AG1Z8A2YB` · status: done
 - references: ticket/github#294
 
 ### Run the v0.19.1 release doc sync
