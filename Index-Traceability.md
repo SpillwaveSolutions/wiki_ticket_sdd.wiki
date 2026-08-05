@@ -2,6 +2,46 @@
 
 _The evidence chain: plan → item → ticket → code → release, forward and backward. Generated from `docs/.index/_graph.json`; do not edit._
 
+### Cut v0.22.0 release
+`01KZ9N0EX7AE9HMYZ84NRMAESP` · status: done
+- targets: release/v0.22.0
+
+### A stray main block hides seven dispatcher tests
+`01KZ9MD733ZEBNT3B2X1672FB0` · status: done
+- targets: release/v0.22.0
+
+### merge-rescue can invert an item's state
+`01KZ9KGE49EAS3VEFDNFTVM1PV` · status: done
+- targets: release/v0.22.0
+
+### Restore the file patterns in two skill descriptions
+`01KZ9JTCGG2QJYXW973RJCWDR2` · status: done
+- belongs-to: Add native Codex plugin compatibility
+- targets: release/v0.22.0
+
+### Open the 0.22.0 changelog section and bump the version lockstep
+`01KZ9JTCBS4W06FVSHZPZMQHCE` · status: done
+- belongs-to: Add native Codex plugin compatibility
+- targets: release/v0.22.0
+
+### Ship the worklog hooks to Codex, not just the skills
+`01KZ9JTC6VAC8105JAGT0WRYVH` · status: done
+- belongs-to: Add native Codex plugin compatibility
+- targets: release/v0.22.0
+
+### Codex PR: regenerate the index so CI goes green
+`01KZ9JTC1SPC6PHXHE6RAGDW9G` · status: done
+- belongs-to: Add native Codex plugin compatibility
+- targets: release/v0.22.0
+
+### Add native Codex plugin compatibility
+`01KZ721Y7CM5Q0NTQC31QB2HGS` · status: done
+- targets: release/v0.22.0
+- contains: Codex PR: regenerate the index so CI goes green
+- contains: Ship the worklog hooks to Codex, not just the skills
+- contains: Open the 0.22.0 changelog section and bump the version lockstep
+- contains: Restore the file patterns in two skill descriptions
+
 ### v0.21.0 doc sync: user guide + README
 `01KZ70HNTMN1AQHSX32XZ1J2X9` · status: done
 - targets: release/v0.21.0
@@ -18,7 +58,7 @@ _The evidence chain: plan → item → ticket → code → release, forward and 
 `01KZ4EETMXD1JQMDFA97HSZQM4` · status: done
 
 ### Sync's dry run does not report the field overwrites a close would make
-`01KZ31DGAQ2YDP6RMEMVNAWABH` · status: todo
+`01KZ31DGAQ2YDP6RMEMVNAWABH` · status: done
 - references: [github#320](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/320)
 
 ### Add a full-length commit helper that mirrors the existing environment contract
