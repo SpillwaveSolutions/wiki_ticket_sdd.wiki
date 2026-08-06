@@ -1,4 +1,4 @@
-> **Current** — the latest weekly report. Reports freeze once published; corrections appear in later reports.
+> **Archived** — corrections, if any, appear in later reports; do not act on this page.
 
 # Weekly — WikiTicket SDD
 
