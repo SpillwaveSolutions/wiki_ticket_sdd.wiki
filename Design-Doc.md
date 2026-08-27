@@ -1,20 +1,23 @@
-> **Current** — this is the living version; regenerated at 2026-08-06T19:08:14Z. Historical snapshots are linked from [[Index-Releases]].
+> **Current** — this is the living version; regenerated at 2026-08-18T18:05:29Z. Historical snapshots are linked from [[Index-Releases]].
 
 # Worklog — Software Design Document
 
 # 1. Document Overview
 
 **Purpose.** Describe the design of *worklog*, a local-first, git-native work-tracking
-layer for agentic coding, as actually implemented in this repository at v0.22.1.
+layer for agentic coding, as actually implemented in this repository at v0.24.3.
 
 **Audience.** Junior developers who need implementation-level guidance; project
 managers who need scope, dependencies, risks, and behavior.
 
 **Scope.** The `bin/` CLI and its Python modules, the append-only event log under
 `.work/`, the git hooks, the typed adapter contract and shipped adapters, the
-**plugin packaging for both supported hosts** — Claude Code
-(`plugin/.claude-plugin/plugin.json`) and, new in v0.22.0, Codex
-(`plugin/.codex-plugin/plugin.json`) — GitHub Actions CI, the generated/frozen
+**plugin packaging for every supported host** — Claude Code
+(`plugin/.claude-plugin/plugin.json`), Codex since v0.22.0
+(`plugin/.codex-plugin/plugin.json`), and the v0.24.0–v0.24.2 additions
+(`plugin/plugin.json`, `plugin/hosts/deep-agents/SKILL.md`,
+`plugin/hosts/grok-bot/SKILL.md`, `hosts/cursor/SKILL.md`) — GitHub Actions CI,
+the generated/frozen
 document artifacts under `docs/`, and the Information Architecture (IA) reader
 plane under `docs/.index/` (inventory, sidecars, rendered pages, traceability
 graph).
@@ -198,16 +201,17 @@ Main workflows:
   fields, `worklog fields`), `wiki_flavor.py` (the renderer's single wiki
   platform seam).
 
-Major components: the `worklog` CLI (the API, 1562 lines), `fold.py` (state
-derivation, 372 lines), `compact.py` (the only rewriter plus `merge_rescue()`,
-534 lines), `render_roadmap.py` (286) + `viz_mermaid.py` (180) (generated docs),
-`sync_dispatch.py` (867 lines) + `adapters/` (ticket sync), `ia.py` (624) /
-`ia_render.py` (808) / `ia_graph.py` (549) (reader plane + graph + artifact
-pages + `worklog find`), `adr.py` (217) / `plan_capture.py` (90) /
-`canonical.py` (35) / `ulid.py` (151), the four v0.19.0 support modules
-`session.py` (131) / `changelog.py` (159) / `item_fields.py` (202) /
-`wiki_flavor.py` (110), and the two v0.21.0 provenance modules
-`provenance.py` (155) / `doc_verify.py` (232) — plus git hooks, GitHub Actions,
+Major components: the `worklog` CLI (the API, 1628 lines), `fold.py` (state
+derivation, 371 lines), `compact.py` (the only rewriter plus `merge_rescue()`,
+533 lines), `render_roadmap.py` (285) + `viz_mermaid.py` (179) (generated docs),
+`sync_dispatch.py` (869 lines) + `adapters/` (ticket sync), `ia.py` (623) /
+`ia_render.py` (807) / `ia_graph.py` (548) (reader plane + graph + artifact
+pages + `worklog find`), `adr.py` (216) / `plan_capture.py` (89) /
+`canonical.py` (34) / `ulid.py` (150), the four v0.19.0 support modules
+`session.py` (173, grown by the v0.24.3 `base()` marker) / `changelog.py` (158) /
+`item_fields.py` (201) / `wiki_flavor.py` (109), the two v0.21.0 provenance
+modules `provenance.py` (154) / `doc_verify.py` (339), and the v0.24.1
+knowledge-tree writer `okf_write.py` (218) — plus git hooks, GitHub Actions,
 the Claude Code plugin, and (v0.16.0) the `integration-guide` skill +
 `docs/integrations/` content, the first edge in this repo built entirely from
 prose and existing primitives, no new `bin/` code.
@@ -258,8 +262,8 @@ Functional requirements (Confirmed, from spec §2 and the implementation):
 | R22 | Every generated document records the commit its claims were read against, and every frozen one records the merge that landed it (v0.21.0) | `ulid.git_commit_full()`, `plan_capture.front_matter()`, `adr.scaffold()`, `bin/worklog — cmd_status()`/`cmd_roadmap_snapshot()`, `render_roadmap.render()`, `ia_render.build_manifest()`, `bin/provenance.py — backfill()`; ADR-0008 |
 | R23 | A document's code citations are verifiable against the tree its author had open, and a fabricated citation is distinguishable from drift (v0.21.0) | `bin/doc_verify.py — citations()`/`_check_one()`/`verify()`/`failing()`, `worklog doc-verify [--strict]`, `hooks/pre-commit`; `tests/test_provenance.py` |
 | R21 | The evidence gate interrogates exactly the set it claims, and a banner never labels state it cannot read (v0.20.0) | `ia_graph.in_trace_scope()` + `trace_check()`'s `unplanned` carve-out; `ia_render.PLAN_STATE`/`_plan_state()`; plans `docs/plans/2026-08-02-trace-check-scope.md`, `docs/plans/2026-08-02-plan-banner-state.md`; `tests/test_trace_scope.py`, `tests/test_ia.py — TestBanner` |
-| R24 | A hook this project declares actually reaches the harness that loads it, on every supported host, and a skill that fails to parse is caught rather than loaded empty (v0.22.1) | `plugin/hooks/hooks.json` and `plugin/hooks/codex-hooks.json` (both wrapped under a top-level `hooks` key); `tests/test_plugin.py — TestCodexHookParity, lines 145–243` and `TestSkillFrontmatterLoads, lines 246–283` |
-| R25 | The same skills and enforcement hooks install on a second host without forking the scripts (v0.22.0) | `plugin/.codex-plugin/plugin.json`, `plugin/hooks/codex-hooks.json`, `plugin/PORTS.md`; `tests/test_plugin.py — test_both_hosts_run_the_same_scripts(), lines 222–233` |
+| R24 | A hook this project declares actually reaches the harness that loads it, on every supported host, and a skill that fails to parse is caught rather than loaded empty (v0.22.1) | `plugin/hooks/hooks.json` and `plugin/hooks/codex-hooks.json` (both wrapped under a top-level `hooks` key); `tests/test_plugin.py — TestCodexHookParity, lines 146–244` and `TestSkillFrontmatterLoads, lines 247–284` |
+| R25 | The same skills and enforcement hooks install on a second host without forking the scripts (v0.22.0) | `plugin/.codex-plugin/plugin.json`, `plugin/hooks/codex-hooks.json`, `plugin/PORTS.md`; `tests/test_plugin.py — test_both_hosts_run_the_same_scripts(), lines 223–234` |
 | R26 | A merge rescue never returns an item to a state it had already left, and refuses rather than reordering (v0.22.0) | `bin/compact.py — merge_rescue(), lines 345–489`; `tests/test_bug_merge.py — TestRescueKeepsPerItemOrder, lines 327–409` |
 | R27 | A dry run predicts every field write the real run would make, on the close path as well as the update path (v0.22.0) | `bin/sync_dispatch.py — push_items(), lines 530–697`, `note_overwrite(), lines 514–528`; `tests/test_dispatch.py — test_dry_run_reports_overwrites_on_the_CLOSE_path_too(), lines 398–415` |
 
@@ -358,7 +362,7 @@ Layers, all Confirmed from imports:
   at all**, and the freshness gates regenerate-and-byte-compare whatever those
   two produce. Every `git` subprocess in the provenance story is therefore kept
   off that path, and `bin/worklog` imports both lazily inside their command
-  functions (`cmd_provenance_backfill(), lines 812–821` and
+  functions (`cmd_provenance_backfill(), lines 823–832` and
   `cmd_doc_verify(), lines 824–837`).
 - **Automation**: `hooks/` (git + Claude Code), `.github/workflows/`,
   `plugin/` (packaged copies of the same scripts).
@@ -615,14 +619,14 @@ Decisions not (yet) in ADRs, recorded in plans/spec:
 | The roadmap takes its `git_hash` from the newest **event**, never `git rev-parse` (v0.21.0) | `hooks/pre-commit` regenerates `docs/roadmap.md` and diffs it, so a HEAD-derived value is the parent commit on the run that writes the file and the current one on the next run — failing every commit thereafter. On a `pull_request` CI checkout it is worse: the sha is a synthetic `refs/pull/N/merge` commit that exists in no local clone, so no stored value could ever match | `bin/render_roadmap.py — top_event(), lines 28–52` and `render(), lines 133–281` |
 | Provenance is stamped on documents, not on the 366 rendered pages (v0.21.0) | Each page under `docs/.index/rendered/` is a projection of the whole log by one build, so "the commit" is a property of the *build*, not of any page. Stamping all of them would be one fact copied 366 times, would move every `render_hash` at once, and would be invisible to every reader anyway — publish strips front matter | `bin/ia_render.py — build_manifest(), lines 664–740` |
 | `merged_in` is backfilled onto **frozen** documents only (v0.21.0) | A frozen document is written once, so "the commit that landed it" is exact and stays true forever. A live document — the roadmap, a guide, an ADR whose status flips, the `current_*` design pair — has been edited many times since, so stamping it with the merge that *first* carried it would be a true fact that reads as a lie: it names a version of the file that no longer exists | `bin/provenance.py — backfill(), lines 98–136`; `bin/ia.py — is_frozen(), lines 481–488` |
-| Backfill runs from the release skill, not a git hook (v0.21.0) | `post-merge` fires on the default branch, where `hooks/pre-commit`'s branch guard forbids committing. The one place a merge has just happened and a commit is legitimate is the post-release step | `plugin/skills/release/SKILL.md`; `bin/worklog — cmd_provenance_backfill(), lines 812–821` |
+| Backfill runs from the release skill, not a git hook (v0.21.0) | `post-merge` fires on the default branch, where `hooks/pre-commit`'s branch guard forbids committing. The one place a merge has just happened and a commit is legitimate is the post-release step | `plugin/skills/release/SKILL.md`; `bin/worklog — cmd_provenance_backfill(), lines 823–832` |
 | The publish manifest hashes a document's **body**, not the whole file (v0.21.0) | Publishing strips front matter for Gollum-style wikis, so two files differing only there produce byte-identical pages. The old whole-file hash moved anyway, tripping the frozen-source guard on every metadata stamp the normalizer, `adr.mark_superseded()` or the provenance backfill writes. Hashing the body makes that guard mean *the prose changed*, which is the invariant it was always meant to protect | `bin/ia_render.py — _body_hash(), lines 651–661`; module docstring |
 | `doc-verify` never falls back to HEAD (v0.21.0, ADR-0008) | The fallback is bug #294 with extra steps: it is precisely the assumption that produced the bad citations. An unstamped or unresolvable document is *reported and skipped*, never re-checked against a tree its author never saw | `bin/doc_verify.py` module docstring and `verify(), lines 144–197` |
 | Branch guard + commit-msg hard-fail immediately, no warn period (v0.15.0) | A real incident (13 commits authored straight onto `main`, diverging from `origin/main` for hours) — "hooks enforce invariants, not hope"; `MERGE_HEAD` exempts reconciliation merges, `WORKLOG_SKIP_BRANCH_GUARD` exempts the three non-commit callers (doctor, CI backstop, integration-test assertions) | `hooks/pre-commit` branch-guard block; `hooks/commit-msg`; plan `docs/plans/2026-07-25-branch-discipline-hooks.md` |
-| The shared `plugin/` tree is canonical; a host gets a *manifest*, not a fork (v0.22.0) | Codex needed no ported scripts at all: it sets `CLAUDE_PLUGIN_ROOT` for plugin-sourced hooks and reads the same `hookSpecificOutput`/`additionalContext` shape the scripts already emit. Duplicating the scripts per host would create the same class of drift `HOOK_CANON` exists to prevent, one directory further out. What differs between hosts is exactly one file each | `plugin/.codex-plugin/plugin.json`; `plugin/hooks/codex-hooks.json`; `plugin/PORTS.md`; `tests/test_plugin.py — test_both_hosts_run_the_same_scripts(), lines 222–233` |
-| Plan capture is **not** shipped to Codex, and that is coverage, not a gap (v0.22.0) | The hook matches the `ExitPlanMode` *tool*. Codex has the `PostToolUse` event but no such tool, so the matcher could never fire — shipping it would be dead configuration that reads like coverage on the support matrix. The two hooks the policy file actually names as the work-tracking enforcement mechanism, `UserPromptSubmit` and `Stop`, both port; Codex is missing a capture convenience, not enforcement | `plugin/PORTS.md`; `tests/test_plugin.py — test_plan_capture_is_the_only_hook_left_behind(), lines 235–243` |
-| Both hook manifests are tested for the *wrapper*, not just for validity (v0.22.1) | The v0.22.1 defect was a valid JSON file the loader read as empty. No schema check, no linter and no smoke test could have caught it, because nothing was malformed — only the shape was wrong, and the failure mode of a wrong shape here is silence. The test therefore asserts the top-level `hooks` key on *both* manifests, asserts every declared command resolves to an existing executable file, and asserts the three enforcement events are present on each host — the class, not the instance | `tests/test_plugin.py — test_BOTH_hosts_wrap_the_event_map_under_a_hooks_key(), lines 173–197` and `test_every_hook_command_points_at_an_executable_script(), lines 199–213` |
-| A skill whose frontmatter fails to parse must fail loudly, because the loader will not (v0.22.1) | Shipped alongside the hook fix and for the identical reason: a skill with unparseable frontmatter is not rejected by the harness, it loads with empty metadata and can never be matched. Installed and invisible — the same failure signature as the hooks. The test requires `name` and `description` on every skill and bans an unquoted `": "` inside a frontmatter value, which is the concrete way this repository's own skill files break | `tests/test_plugin.py — TestSkillFrontmatterLoads, lines 246–283` |
+| The shared `plugin/` tree is canonical; a host gets a *manifest*, not a fork (v0.22.0) | Codex needed no ported scripts at all: it sets `CLAUDE_PLUGIN_ROOT` for plugin-sourced hooks and reads the same `hookSpecificOutput`/`additionalContext` shape the scripts already emit. Duplicating the scripts per host would create the same class of drift `HOOK_CANON` exists to prevent, one directory further out. What differs between hosts is exactly one file each | `plugin/.codex-plugin/plugin.json`; `plugin/hooks/codex-hooks.json`; `plugin/PORTS.md`; `tests/test_plugin.py — test_both_hosts_run_the_same_scripts(), lines 223–234` |
+| Plan capture is **not** shipped to Codex, and that is coverage, not a gap (v0.22.0) | The hook matches the `ExitPlanMode` *tool*. Codex has the `PostToolUse` event but no such tool, so the matcher could never fire — shipping it would be dead configuration that reads like coverage on the support matrix. The two hooks the policy file actually names as the work-tracking enforcement mechanism, `UserPromptSubmit` and `Stop`, both port; Codex is missing a capture convenience, not enforcement | `plugin/PORTS.md`; `tests/test_plugin.py — test_plan_capture_is_the_only_hook_left_behind(), lines 236–244` |
+| Both hook manifests are tested for the *wrapper*, not just for validity (v0.22.1) | The v0.22.1 defect was a valid JSON file the loader read as empty. No schema check, no linter and no smoke test could have caught it, because nothing was malformed — only the shape was wrong, and the failure mode of a wrong shape here is silence. The test therefore asserts the top-level `hooks` key on *both* manifests, asserts every declared command resolves to an existing executable file, and asserts the three enforcement events are present on each host — the class, not the instance | `tests/test_plugin.py — test_BOTH_hosts_wrap_the_event_map_under_a_hooks_key(), lines 174–198` and `test_every_hook_command_points_at_an_executable_script(), lines 200–214` |
+| A skill whose frontmatter fails to parse must fail loudly, because the loader will not (v0.22.1) | Shipped alongside the hook fix and for the identical reason: a skill with unparseable frontmatter is not rejected by the harness, it loads with empty metadata and can never be matched. Installed and invisible — the same failure signature as the hooks. The test requires `name` and `description` on every skill and bans an unquoted `": "` inside a frontmatter value, which is the concrete way this repository's own skill files break | `tests/test_plugin.py — TestSkillFrontmatterLoads, lines 247–284` |
 | Re-issuing is contagious forward within an item (v0.22.0) | Fresh ids are stamped at *now*, so they sort above every retained original — including the item's own later events, which sat above the watermark and kept their ids. Moving only the sub-watermark events therefore inverts an item's own history while losing nothing and passing every guard. The narrow fix (move one event) is the bug; the correct unit is the item | `bin/compact.py — merge_rescue(), lines 345–489`; §9.7 |
 | The rescue's second guard checks *order*, not just survival (v0.22.0) | "No item disappeared" was necessary and not sufficient: state is `fold(events sorted by id)`, so re-stamping ids reorders as surely as deleting them, and the item-count check stays green either way. The new guard replays the written files and requires each item's original `ev` sequence to come back sorted — an independent check of the outcome rather than a restatement of the fix | `bin/compact.py — merge_rescue(), lines 345–489`; `tests/test_bug_merge.py — TestRescueKeepsPerItemOrder, lines 327–409` |
 | The dry run must predict the *close* path's field writes too (v0.22.0) | A close is not always only a close: a dirty item pushes its final shape first, and that push can rewrite a ticket somebody else filed. Reporting overwrites only on the update path left the one path silent where an operator reading "would close" is least expecting a field write. Same call, same condition, so the prediction now matches the action | `bin/sync_dispatch.py — push_items(), lines 530–697`; `note_overwrite(), lines 514–528` |
@@ -641,7 +645,8 @@ platform render adapters, the remaining unshipped half of #98.
 | `bin/fold.py` | Library (372 lines) | Derive state; the only interpreter of the log; `external_owners()` (v0.18.0); **`position()` + per-item `apply_watermark()` (v0.19.0)** | log paths, item iterables | `FoldResult`, `(system, key) → [ids]` | stdlib | everything downstream |
 | `bin/ulid.py` | Library (151 lines) | Random + deterministic ULIDs; `git_commit()` short-sha event provenance (v0.19.1); **`git_commit_full()` — the 40-hex document stamp (v0.21.0)** | time/entropy or (system,key,rev,ts) | 26-char IDs, short sha, full sha | stdlib (+ lazy `subprocess`) | ordering/idempotency; provenance omitted, never wrong |
 | `bin/canonical.py` | Library | Canonical JSON + 16-hex hash | item dict | hash | stdlib | echo suppression |
-| `bin/session.py` (v0.19.0) | Library (130 lines) | Advisory registry of harness sessions sharing one checkout (#236) | harness `session_id`, `.work/.sessions` | live-session map, one warning line | stdlib | none — advisory in both directions; a corrupt registry reads as empty |
+| `bin/session.py` (v0.19.0) | Library (173 lines) | Advisory registry of harness sessions sharing one checkout (#236); since v0.24.3 also the session's immovable **base commit** (`base()`, `head()`, the `base` field written by `touch()`) that the Stop hook diffs the log against | harness `session_id`, `.work/.sessions` | live-session map, base sha, one warning line | stdlib | none — advisory in both directions; a corrupt registry reads as empty, and a missing base falls the Stop hook back to `HEAD` |
+| `bin/okf_write.py` (v0.24.1) | Writer (218 lines) | Writes the owned WikiTicket types into an OKF knowledge tree, fail-closed on identity, emitting a `WriteEvent` per write | `--author` or `SECOND_BRAIN_IDENTITY`, bundle path, concept type | concept file + `WriteEvent` node | stdlib | `SystemExit(1)` with a JSON error when no identity is claimed — the knowledge tree never records an anonymous write. Worklog appends are unaffected: they stay on `bin/worklog --actor` and union merge |
 | `bin/changelog.py` (v0.19.0) | Generator (158 lines) | Draft the unreleased CHANGELOG section from `git log` (#136) | `git log` since a tag | markdown on stdout, exclusions on stderr | `git` | release notes start from scratch |
 | `bin/item_fields.py` (v0.19.0) | Library (201 lines) | The CORE/CATALOG field model; builds a flag per **enabled** optional field (#108) | `.work/config.yml — work_item_fields` | argparse flags, `{field: value}`, `worklog fields` lines | stdlib | optional-field flags vanish; core unaffected |
 | `bin/wiki_flavor.py` (v0.19.0) | Library (109 lines) | The renderer's one platform seam: `link()` + `sanitize()`, canonical `[[…]]` translation (#271) | `wiki.system` from config or `WORKLOG_WIKI_SYSTEM` | flavor object, translated text | stdlib | falls back to Gollum; an unknown system is not an error |
@@ -712,7 +717,7 @@ sequenceDiagram
     M->>M: spawn background subagent: ticket-sync + wiki-publish
 ```
 
-Confirmed in `bin/worklog — cmd_plan_capture(), lines 528–592`: indented checkboxes
+Confirmed in `bin/worklog — cmd_plan_capture(), lines 539–603`: indented checkboxes
 become subtasks parented to the preceding task; captured items get explicit
 `kind:feature`. Priority token `(P0..P3)` optional, default P2
 (`plan_capture.py — TASK_RE`). The ExitPlanMode hook text requires `ia-index`
@@ -877,6 +882,26 @@ comparison. The global `compact` watermark line is still written and is still
 the legacy fallback; the per-item mark is what the fold now drops against.
 Both `_snapshot()` and `_compact_line()` also stamp `git` when
 `ulid.git_commit()` returns a sha (v0.19.1). Analysis: §9.7, ADR-0007.
+
+**v0.24.3: the job verifies itself before it pushes.** Two steps were added
+after `python3 bin/compact.py` and before the commit
+(`.github/workflows/compact.yml:30-50`). The first regenerates the derived docs
+in the load-bearing order — `roadmap-render`, then `ia-inventory`, then
+`ia-manifest` — because compaction restamps the top of the log with the current
+HEAD sha and both the roadmap and the IA manifest record that sha as build
+provenance; committing the log without them left `main` failing
+`tests/test_provenance.py` on a clean checkout. The second runs
+`WORKLOG_SKIP_BRANCH_GUARD=1 hooks/pre-commit`, `bin/compact.py --merge-check`
+and the whole test suite against the tree that is about to be pushed. The reason
+it has to check itself is a property of the credential, not of the job: a push
+made with the default `GITHUB_TOKEN` triggers no other workflow, so
+`worklog-invariants` never ran on the commit this job creates, and `main` sat
+red for two days with a break no developer caused and none could fix locally —
+the next scheduled run reintroduced it. Failing in the job leaves `main`
+untouched, which is strictly better than a red check after the fact. It does
+**not** restore a run in `main`'s check history; only a credential that is not
+`GITHUB_TOKEN` can do that, and that residual gap stays tracked on its item
+rather than being papered over here.
 
 ## 8.5 Status reports
 
@@ -1043,10 +1068,10 @@ written empty, because an empty value opens a block list in
 
 | Document | Writer | Source of the sha |
 |---|---|---|
-| Plan | `bin/worklog — cmd_plan_capture(), lines 528–592` → `plan_capture.front_matter(), lines 69–89` | `ulid.git_commit_full()` |
-| ADR | `bin/worklog — cmd_adr_new(), lines 645–678` → `adr.scaffold(), lines 171–196` | `ulid.git_commit_full()` |
-| Status report | `bin/worklog — cmd_status(), lines 1081–1119` | `ulid.git_commit_full()` |
-| Roadmap snapshot | `bin/worklog — cmd_roadmap_snapshot(), lines 487–525` | inherited from the rendered roadmap |
+| Plan | `bin/worklog — cmd_plan_capture(), lines 539–603` → `plan_capture.front_matter(), lines 69–89` | `ulid.git_commit_full()` |
+| ADR | `bin/worklog — cmd_adr_new(), lines 656–689` → `adr.scaffold(), lines 171–196` | `ulid.git_commit_full()` |
+| Status report | `bin/worklog — cmd_status(), lines 1131–1169` | `ulid.git_commit_full()` |
+| Roadmap snapshot | `bin/worklog — cmd_roadmap_snapshot(), lines 498–536` | inherited from the rendered roadmap |
 | `docs/roadmap.md` | `bin/render_roadmap.py — render(), lines 133–281` | the newest event's `git` field, via `top_event(), lines 28–52` |
 | Publish manifest | `bin/ia_render.py — build_manifest(), lines 664–740` | the newest event's `git` field — one build-level key, not 366 page-level ones |
 | Design pair | the design-docs skill, from `git rev-parse HEAD` | full sha, quoted |
@@ -1154,7 +1179,7 @@ moves files (spec §7).
 
 **Item-id resolution (v0.17.1).** Every transition above is issued against an
 item *named on the command line*, and naming is now a single code path:
-`_resolve()` (`bin/worklog — _resolve(), lines 204–223`) folds
+`_resolve()` (`bin/worklog — _resolve(), lines 215–234`) folds
 `todo.jsonl + done.jsonl`, prefix-matches the argument against the folded item
 keys, and exits on no match or on more than one. `cmd_update()` (133),
 `cmd_close()` (156), `cmd_reopen()` (165), `cmd_link()` (176), `cmd_resolve()`
@@ -1200,16 +1225,16 @@ lines 97–123`):
 | Return shape | *every* owner, not just duplicates | `link` needs "who else owns this", `sync` needs "which keys have >1". One filter each, no second traversal |
 | `link` guard | status-blind, self-excluding, `--force` overrides | a **cancelled** owner is among the most dangerous — sync pushes a full update against its key and then closes the ticket, which is exactly what marked the reported ticket Done. Guarding only open items would wave the same bug through with the two commands reordered. Self-excluded because re-linking an item to the key it already owns is normal (refreshing `--url`/`--rev`, re-running a partial migration, sync's own auto-link) |
 | Retraction | `unlink` writes `external: {}` through the existing `link` op | the fold already does whole-field LWW on `external`, so an empty value *is* the retraction — no new fold op, and a clone running an older fold applies it correctly too |
-| `{}` and never `null` | `cmd_list`'s reader | `.get("external", {})`'s default never fires when the key exists with a `None` value; a null there would raise `AttributeError` for every `worklog list` in the repo. `cmd_list` was additionally hardened to `(i.get("external") or {})` (`bin/worklog — cmd_list(), lines 453–464`) because a merge or hand edit can already produce that shape |
+| `{}` and never `null` | `cmd_list`'s reader | `.get("external", {})`'s default never fires when the key exists with a `None` value; a null there would raise `AttributeError` for every `worklog list` in the repo. `cmd_list` was additionally hardened to `(i.get("external") or {})` (`bin/worklog — cmd_list(), lines 464–475`) because a merge or hand edit can already produce that shape |
 
 Enforcement points (Confirmed):
 
-1. **Write time** — `bin/worklog — cmd_link(), lines 281–312`. Folds once, hands
+1. **Write time** — `bin/worklog — cmd_link(), lines 292–323`. Folds once, hands
    the fold to `_resolve(item, r)` so the log is not folded twice (the documented
    bulk-migration workflow links hundreds of items in a loop), then refuses with
    the other owner's id *and title* plus the literal two-command repair.
 2. **Push time** — the dispatcher gate, §8.3.
-3. **Repair** — `bin/worklog — cmd_unlink(), lines 315–340`. Prints the freed
+3. **Repair** — `bin/worklog — cmd_unlink(), lines 326–351`. Prints the freed
    `system:key` and warns on stderr that trackers which merge rather than
    overwrite (ADO tags) may still carry the `worklog:<ULID>` marker, so the next
    *pull* could still attribute a remote change to this item.
@@ -1499,7 +1524,7 @@ looked identical:
 | `unresolvable` | The stamped commit is not in this clone (squash, shallow, fork) | reported, never checked (ADR-0008) |
 
 **How a verdict is reached** (Confirmed, `bin/doc_verify.py — _check_one(),
-lines 111–141`). The file is fetched at the document's own commit with
+lines 132–186`). The file is fetched at the document's own commit with
 `git show <sha>:<path>`. A path that did not exist there is `fabricated`. A
 range whose end is past the end of that file is `fabricated`, with the detail
 naming both numbers. When the citation names a symbol, the symbol must appear
@@ -1547,10 +1572,11 @@ gate that gets bypassed within a release.
 | **The design-docs skill, before an agent may report a regeneration complete** | `--strict` | The placement that actually prevents the bug. That is the moment the error is made, and the only moment fixing it is free |
 
 **The measured result.** Across the 27 documents in this repository carrying
-citations, the pre-existing population at this release is 45 fabricated and 43
-drifted, essentially all of it in **frozen** documents written before the
-scheme existed — dated design pairs from v0.17.0 through v0.20.0, plus six
-unstamped plans. Those are deliberately left alone: frozen means frozen, and the
+citations, the pre-existing population, recounted at v0.24.3, is 48 fabricated and 108
+drifted across 31 documents, essentially all of it in **frozen** documents
+written before the scheme existed — dated design pairs from v0.17.0 through
+v0.22.1, plus six unstamped plans. Since ADR-0009 those 48 are reported every
+run and never gate `--strict`, because the freeze rule forbids the only fix. Those are deliberately left alone: frozen means frozen, and the
 correction belongs in the next edition rather than in a hand-edit of a document
 somebody already read. What the gate protects from here on is the *new* edition,
 which is required to reach zero fabrications before it may be reported done.
@@ -1615,21 +1641,21 @@ during a live plan-mode session (PR #329).
 schema over the old shape would have described the old shape. The only available
 signal was semantic — "does the key the loader reads exist?" — which is why the
 check is a test, and why it asserts the class rather than the instance
-(`tests/test_plugin.py — TestCodexHookParity, lines 145–243`):
+(`tests/test_plugin.py — TestCodexHookParity, lines 146–244`):
 
 | Check | Method | The class it closes |
 |---|---|---|
-| Both manifests wrap the event map under `hooks` | `test_BOTH_hosts_wrap_the_event_map_under_a_hooks_key(), lines 173–197` | a manifest the loader reads as empty |
-| Every declared command resolves to a file that exists and is executable | `test_every_hook_command_points_at_an_executable_script(), lines 199–213` | a correct wrapper pointing at a script that moved or lost its `+x` bit |
+| Both manifests wrap the event map under `hooks` | `test_BOTH_hosts_wrap_the_event_map_under_a_hooks_key(), lines 174–198` | a manifest the loader reads as empty |
+| Every declared command resolves to a file that exists and is executable | `test_every_hook_command_points_at_an_executable_script(), lines 200–214` | a correct wrapper pointing at a script that moved or lost its `+x` bit |
 | The three enforcement events reach Codex | `test_the_enforcement_hooks_reach_codex(), lines 215–220` | a host silently dropping to prose-only enforcement |
-| Both hosts run the *same* scripts | `test_both_hosts_run_the_same_scripts(), lines 222–233` | per-host script forks, the drift `HOOK_CANON` exists to prevent, one directory out |
-| Plan capture is the **only** hook left behind | `test_plan_capture_is_the_only_hook_left_behind(), lines 235–243` | a second omission slipping in under cover of the first, documented one |
+| Both hosts run the *same* scripts | `test_both_hosts_run_the_same_scripts(), lines 223–234` | per-host script forks, the drift `HOOK_CANON` exists to prevent, one directory out |
+| Plan capture is the **only** hook left behind | `test_plan_capture_is_the_only_hook_left_behind(), lines 236–244` | a second omission slipping in under cover of the first, documented one |
 | The manifest points at the hooks file it claims to | `test_the_manifest_points_at_the_hooks_file(), lines 165–171` | a manifest referencing a path that does not exist |
 
 **The sibling failure, shipped in the same release.** A skill whose frontmatter
 fails to parse is **not rejected** — it loads with empty metadata and can
 therefore never be matched by the harness. Installed and invisible: the identical
-signature. `tests/test_plugin.py — TestSkillFrontmatterLoads, lines 246–283`
+signature. `tests/test_plugin.py — TestSkillFrontmatterLoads, lines 247–284`
 requires `name` and `description` on every skill and bans an unquoted `": "`
 inside a frontmatter value, which is the concrete way this repository's own skill
 descriptions break — several carry quoted phrases and em-dashed asides. The
@@ -1651,6 +1677,57 @@ class of bug is measured in releases, not in minutes.
 
 Regression suite: `tests/test_provenance.py` (548 lines, nine classes) — see
 §28.
+
+## 9.13 The Stop hook needed a fixed point, not a moving one (v0.24.3)
+
+**The defect.** `hooks/stop-worklog-check.sh` blocks a session that changed the
+working tree without recording a work item. Its proof that something *was*
+recorded was an **uncommitted** change to `.work/todo.jsonl` — a
+`git diff HEAD -- .work/todo.jsonl` that came back non-empty. That proof is
+destroyed by the very rhythm CLAUDE.md asks for. Record the item first, then
+commit it, and the diff against `HEAD` is empty again: the session that followed
+the policy most exactly was the one the hook refused to let finish.
+
+**Why the obvious fixes are worse.** Widening the diff to "any commit this
+session made touched the log" needs a session-scoped commit list, which does not
+exist. Diffing against `HEAD~1` guesses at a number of commits. Skipping the
+check when the tree is clean inverts the gate. What the check actually wants is
+the one thing the hook could not previously name: *where this session started*.
+
+**The design.** The harness already hands every hook a stable `session_id`, and
+`SessionStart` already heartbeats into `.work/.sessions`. So the heartbeat now
+also stamps the commit the session began at, and the marker is written **once**:
+
+    rec["base"] = prev.get("base") or (base_sha if base_sha is not None
+                                       else head())
+
+(`bin/session.py — touch(), lines 82–101`.) `prev.get("base") or …` is the whole
+mechanism. Re-stamping on every heartbeat would re-introduce the bug one layer
+down: the moment the session committed its own log the marker would advance past
+the commit and the evidence would vanish again. `base()`
+(`bin/session.py — base(), lines 104–121`) reads it back, returning `None` for an
+unknown session or a value that is not a non-empty string rather than guessing.
+
+The hook reads the marker out of the payload it already consumes, and validates
+it before trusting it (`hooks/stop-worklog-check.sh:41-57`): an empty answer, or
+a sha that `git rev-parse --verify` cannot resolve — rebased away, garbage
+collected, or older than the registry's one-hour window — falls back to `HEAD`,
+which is exactly the behavior this hook has always had. The fallback is the
+reason this change cannot make the hook worse than it was.
+
+The diff itself is unchanged apart from its left-hand side: every linked
+worktree is asked whether *its* `.work/todo.jsonl` moved against `$base`
+(`hooks/stop-worklog-check.sh:69-73`), and only when no checkout in the repo
+recorded anything does the block fire (`hooks/stop-worklog-check.sh:79-95`).
+
+**The trade-off, taken deliberately.** A session that *pulls* someone else's log
+changes now also reads as having recorded something, because the pull moves
+`.work/todo.jsonl` relative to the base commit. That is a missed nag. The old
+direction failed the other way: it refused to let a session that had done
+everything right finish its turn. Between a gate that occasionally stays quiet
+and a gate that reliably blocks correct work, the quiet one is the right failure
+— and it is stated in the module docstring rather than left for the next reader
+to discover.
 
 ## 9.3 Conflict lifecycle decision table
 
@@ -1782,7 +1859,7 @@ on an item only when the repo has them enabled; the core set is fixed
 | `plan_capture.py` | `parse_tasks()`, `front_matter()` | pure; no I/O | `test_plan_capture` |
 | `compact.py` | `compact()`, `merge_check()`, `check_resurrection()`, `check_duplicate_ownership()`, `merge_rescue()` + `report_rescue()` (v0.19.0) | `SystemExit(1)` on refusal/verify-failure; temp files deleted in a `BaseException` handler so even a KeyboardInterrupt leaves the logs untouched | `test_compact`, `test_watermark`, `test_bug_merge` |
 | `sync_dispatch.py` | `Dispatcher`, `validate()`, `ContractError`, `earliest_event_ts()` (v0.19.0), `main()` | exit-code taxonomy; drift notes over exceptions; GONE is buffered and committed only at the end of `push_items()` (ADR-0004) | `test_dispatch`, `test_adapter_contract`, `test_gone_policy`, `test_bug_sync` |
-| `session.py` (v0.19.0) | `live()`, `touch()`, `end()`, `warning()`, `branch()` | never raises: missing/corrupt registry reads as `{}`; writes are best-effort atomic (`os.replace`) and swallow `OSError` | `test_session` |
+| `session.py` (v0.19.0; `base()`/`head()` v0.24.3) | `live()`, `touch()`, `end()`, `warning()`, `branch()`, `head()`, `base()` | never raises: missing/corrupt registry reads as `{}`; writes are best-effort atomic (`os.replace`) and swallow `OSError`. `touch()` writes `base` only when the record has none (`bin/session.py — touch(), lines 82–101`), so a later heartbeat can never move it; `base()` returns `None` rather than a guess when the session is unknown or the value is not a non-empty string (`bin/session.py — base(), lines 104–121`) | `test_session` |
 | `changelog.py` (v0.19.0) | `draft()`, `classify()`, `commits()`, `last_tag()`, `main()` | a failed `git log` returns `[]`; every exclusion reported on stderr with a reason | `test_changelog` |
 | `item_fields.py` (v0.19.0) | `CORE`, `CATALOG`, `enabled()`, `is_enabled()`, `flag()`, `validate()`, `add_arguments()`, `collect()`, `describe()` | unreadable config value falls back to the documented default; `collect()` raises `SystemExit` before a malformed value can reach the log | `test_item_fields`, `test_field_model` |
 | `wiki_flavor.py` (v0.19.0) | `Gollum`, `FLAVORS`, `render_links()`, `configured_system()`, `get()` | an unknown/absent `wiki.system` is not an error — `other`/`none` are legitimate config values, so it falls back to the one implemented flavor rather than refusing to build | `test_wiki_flavor` |
@@ -1919,6 +1996,17 @@ migrated physically at the next compaction.
 **Gap (Confirmed):** spec §10.5's `--scope active|all`, `--report`, and
 `--apply` sync flags are not implemented (the shipped scope is open ∪
 hash-dirty ∪ `--keys`). See §34.
+
+**`--keys` is additive, and v0.24.3 says so where the reader looks.** The flag
+`ADD`s to that union; it can only widen a run and can never narrow one
+(`bin/sync_dispatch.py:840-843`, and spec §10.5). A bug was filed against it on
+the assumption that naming one key would scope the run to that key, and was
+closed as misfiled — the behavior is correct and the documentation was the
+defect. There is deliberately **no** narrowing flag: a sync that skipped
+hash-dirty items would leave the tracker further from the log than it found it,
+which is the exact drift `sync` exists to close. `--dry-run` is the supported
+way to see what a run will touch before it writes. No behavior changed in
+v0.24.3; the help text and `docs/worklog-spec.md` did.
 
 # 15. Database Design
 
@@ -2259,8 +2347,10 @@ default branch where `hooks/pre-commit`'s branch guard forbids committing.
 
 # 28. Testing Strategy
 
-**41 stdlib-`unittest` suites and 590 test functions** (Confirmed by count at
-this commit; 577 at v0.21.0), no
+**43 stdlib-`unittest` suites and 626 test functions** (Confirmed by count at
+this commit; 590 at v0.22.1, 577 at v0.21.0 — the v0.24.x additions are
+`tests/test_classifier.py`, `tests/test_identity.py` and
+`tests/test_isolation.py`), no
 third-party test dependencies, run as
 `for t in tests/test_*.py; do python3 "$t"; done` (README).
 
@@ -2276,24 +2366,24 @@ the file (`tests/test_dispatch.py:449`) and all 29 run. The hidden class was
 *including the dry-run close-path case fixed in the very same release* — a
 defect sitting underneath tests that could not fail. **Recommendation:** this is
 worth a repo-level assertion (no `__main__` guard before the last class in any
-`tests/test_*.py`); none exists yet.
+`tests/test_*.py`).
 
-**Confirmed, and not an Open Question: three suites still have this shape at
-this commit.** The v0.22.0 work fixed the file it was reported against and did
-not sweep the other 40. Measured at `7d83fa2`:
-
-| Suite | `__main__` at | Classes below it | Tests never run as a script |
-|---|---|---|---|
-| `tests/test_ulid.py` | line 107 | `TestEntropyIsNeverSpent`, `TestEventProvenance` | 9 of 20 |
-| `tests/test_bug_merge.py` | line 412 | `TestConflictMarkerGuard, lines 416–466` | 4 of 17 |
-| `tests/test_link.py` | line 193 | `TestLinkPrResolvesPrefixes` | 2 of 17 |
-
-**15 tests do not execute under the documented runner**, and among them are the
-regression tests for the v0.19.1 entropy decision (§9.8) and the v0.19.0
-conflict-marker guard — both of which this document cites as pinned by tests.
-They are pinned only under `pytest`. Filed as unplanned work
-(`01KZC83EFJV7S63VAXTPRB2YH3`) during the generation of this document; the
-remedy is the same one-line move plus the missing repo-level assertion.
+**Closed in v0.22.2, and the shape of the fix is the point.** The v0.22.1
+edition of this document reported three suites still carrying the defect —
+`tests/test_ulid.py` (guard at line 107, 9 of 20 tests below it),
+`tests/test_bug_merge.py` (line 412, 4 of 17, the whole conflict-marker guard
+class) and `tests/test_link.py` (line 193, 2 of 17), **15 tests in total**,
+among them the regressions for the v0.19.1 entropy decision (§9.8) and the
+v0.19.0 conflict-marker guard, both of which this document cites as pinned by
+tests. The v0.22.0 work had fixed only the file it was reported against. The
+v0.22.2 sweep moved the remaining guards *and* added the assertion that stops a
+fourth: `tests/test_plugin.py — test_no_test_class_is_defined_below_the_runner_block(), lines 332–349`
+walks every `tests/test_*.py`, finds the `if __name__` line, and fails naming
+any class defined below it. Zero suites violate it at v0.24.3 — verified by
+parsing every suite while generating this edition, not by trusting the test.
+The generalisable rule: when a defect is found in one file, the fix is the sweep
+plus the assertion, never the single edit — the single edit is what produced
+this entry twice.
 
 Categories, Confirmed:
 
@@ -2489,7 +2579,7 @@ generated inventory and graph without leaving the terminal), and
 | Sync aborts with auth failure | adapter exit 2 | re-auth with the tracker CLI, re-run; nothing was pushed after the failure |
 | Duplicate wiki pages | `published.json` entry lost url/rev | restore ledger entry; `_register_published()` preserves url/rev on re-register |
 | Conflict flood after upgrade | one-time hash churn (taxonomy migration) | expected; first sync re-pushes once, idempotent by marker |
-| Stop hook blocks a finished session | tree changed with no todo event | record the item or state why none applies; settle via 2 s recheck |
+| Stop hook blocks a finished session | tree changed and no worktree's `.work/todo.jsonl` moved against the session's base commit (v0.24.3; `HEAD` when the base is missing or unresolvable) | record the item or state why none applies; settle via 2 s recheck |
 | IA pre-commit **failure** (hard since v0.19.0) | metadata / inventory / render drift | `worklog ia-index` (or normalize + inventory + render separately), then re-commit |
 | Merge blocked: "N event(s) at/below their item's compact watermark are back" (v0.19.0) | a branch forked before a compaction and carries events that compaction folded, or events it never saw | run `worklog merge-rescue` **from the blocked merge, before `git merge --abort`**; it keeps the compacted side's log, re-emits this branch's own events above the mark, and prints `old-ev -> new-ev` per rescued event. Then `worklog roadmap-render`, `git add -A && git commit`. Never recompact: it verifies against a fold that has already discarded the events and would make the loss permanent (ADR-0006) |
 | Commit refused: "unresolved conflict markers in staged files" (v0.19.0) | a merge resolution missed a hunk | resolve the named files, re-stage, commit again. There is no merge exemption, on purpose — a merge is exactly when this happens |
@@ -2532,13 +2622,13 @@ generated inventory and graph without leaving the terminal), and
 | ~~Every plan page renders the same banner~~ | **closed in v0.20.0** — `_plan_state()` names the state from the leading word of the plan's `status`; unrecognised prose renders exactly as before | — | — | closed (#292); suite `tests/test_ia.py — TestBanner` |
 | `--strict` is the release evidence gate in prose and in no CI job | the release skill names it; nothing enforces it. Deliberate until the 16 remaining gaps reach zero and hold for a release — a blocking gate over a non-empty backlog is a gate people bypass | confirmed | low | `docs/plans/2026-08-02-trace-check-scope.md` states the sequencing; wiring it up is follow-on work |
 | ~~Design-doc code citations drift silently~~ | **closed in v0.21.0** (#294) — `worklog doc-verify` resolves every citation at the document's own `git_hash` and separates fabrication from drift; `--strict` gates the release and, more importantly, gates the design-docs skill before an agent may report a regeneration complete (§9.11) | — | — | closed; suite `tests/test_provenance.py` |
-| Pre-existing fabricated citations in frozen documents | 45 fabricated and 43 drifted findings survive at this tag, essentially all in dated design pairs from v0.17.0–v0.20.0 plus six unstamped plans. They are **not** fixable in place: frozen means frozen, and hand-editing a document somebody already read is the failure mode §15.8/§15.9 exists to prevent | confirmed | low | corrections land in the next edition and in the `current_*` pair's prose; `--strict` tolerates frozen drift by design so the gate stays passable |
+| Pre-existing fabricated citations in frozen documents | 48 fabricated and 108 drifted findings survive at this tag, essentially all in dated design pairs from v0.17.0–v0.20.0 plus six unstamped plans. They are **not** fixable in place: frozen means frozen, and hand-editing a document somebody already read is the failure mode §15.8/§15.9 exists to prevent | confirmed | low | corrections land in the next edition and in the `current_*` pair's prose; since ADR-0009 `--strict` reports them forever and never gates on them, so the gate stays passable |
 | A prose claim carrying no citation is still unchecked | `doc-verify` can only check what looks like a citation. A confident sentence with no `path — symbol(), lines N–M` in it is invisible to the gate | confirmed | medium | the template requires a citation for every code claim; enforcement is review, not code |
 | The symbol check is containment, not exact bounds | `_check_one()` asks whether the symbol appears **somewhere** inside the cited window, so a range wider than the function it names still passes. Deliberate — a citation legitimately spans a function plus its docstring or immediate caller — but it means a sloppy-but-passing range is possible | confirmed | low | this edition cites exact AST-derived bounds rather than approximate ones; tightening the check would produce false failures on legitimate spans |
 | Provenance rests on the merge strategy | ADR-0008: under squash-merge every `git_hash` names a commit no clone has, and `merged_in` cannot be derived at all | confirmed | medium | recorded in an ADR precisely because the GitHub setting that permits squash-merging is the kind of thing toggled during unrelated housekeeping. Failure mode is quiet-not-wrong: the verifier reports `unresolvable` and skips |
 | Release procedure omits the post-publish re-index | wiki urls are backfilled into the inventory only by an `ia-index` run **after** publishing; skipping it leaves the inventory without them | confirmed | low | filed #224; the release skill's doc-sync steps now run `ia-index` after the wiki publish |
 | ~~Plugin hooks never fire for installed users~~ | **closed in v0.22.1** — both manifests now wrap the event map under a top-level `hooks` key, and `TestCodexHookParity` asserts it on both hosts (§9.12) | closed | was **critical** | the residual risk is that this class was found by a user, not by a test, seven releases after it shipped |
-| 15 tests never execute under the documented runner | three suites still carry a mid-file `__main__` block — the exact defect v0.22.0 fixed in `test_dispatch.py` and did not sweep for (§28) | confirmed | medium | filed `01KZC83EFJV7S63VAXTPRB2YH3` during this doc sync; the regressions for the v0.19.1 entropy decision and the v0.19.0 conflict-marker guard are among the tests not running |
+| ~~15 tests never execute under the documented runner~~ | **closed in v0.22.2** (`01KZC83EFJV7S63VAXTPRB2YH3`) — the three remaining mid-file `__main__` blocks were moved and `test_no_test_class_is_defined_below_the_runner_block()` now sweeps every suite (§28) | closed | was medium | the residual lesson, not the residual risk: v0.22.0 fixed one file and did not sweep, which is why this row existed for two releases |
 | `plugin/PORTS.md` contradicts the shipped manifests | `plugin/PORTS.md:41` still says `hooks/hooks.json` "has it flat" while `codex-hooks.json` nests — true when written in v0.22.0, made false by the v0.22.1 fix that wrapped both | confirmed | low | prose-only; correct on the next PORTS edit. Nothing reads this file at runtime, which is exactly why it drifted |
 | No runtime check that a loaded plugin has hooks | every current check is static, over the JSON in this repo; nothing verifies a *loaded* plugin fired anything | confirmed | medium | §9.12's Open Question — the v0.22.1 defect was static-checkable only in hindsight |
 | The Codex port is unexercised by CI | `TestCodexHookParity` checks the manifests' shape, not that Codex loads them; no Codex run happens in CI | confirmed | low | acceptable while the manifests are 25 and 45 lines; revisit if the two hosts' wiring diverges |
@@ -2664,10 +2754,13 @@ From spec §17 (still open) plus gaps found writing this document:
    configuration, not code.
 8. **When does `doc-verify --strict` become a CI job?** (New at v0.21.0.) It
    is a release gate and a skill gate today, and neither is enforced by a
-   machine that cannot be talked out of it. The blocker is the 45 inherited
-   fabrications in frozen documents — a gate that is red on arrival gets
-   bypassed. **Recommendation:** a CI job scoped to the two `current_*` files
-   first, widening once the frozen backlog stops growing. Owner: Rick.
+   machine that cannot be talked out of it — though v0.23.0 narrowed the gap on
+   both sides: `hooks/pre-commit:156` now runs `doc-verify --staged --strict`
+   over the documents a commit touches (at WARNING), and `--strict` itself was
+   redefined to gate on what can still be fixed, so the 48 inherited
+   fabrications in frozen documents no longer make the gate red on arrival
+   (ADR-0009). **Recommendation:** with the passability blocker gone, promote it
+   to a blocking CI job scoped to the two `current_*` files. Owner: Rick.
 9. **What is the anchor if this repository ever squash-merges?** (New at
    v0.21.0.) ADR-0008 states that existing stamps degrade to `unresolvable`
    rather than to wrong answers, which is the right failure — but it is a quiet
@@ -3186,7 +3279,7 @@ of them was pinned in place by a regression test asserting the wrong behaviour.
 The same shape produced #294, and v0.21.0 is its answer: line citations were
 prose that read as verified and was checked by nothing, until a tool resolved
 them at the commit their author had open. What remains of that risk is now
-bounded and named — 45 inherited fabrications in frozen documents that will be
+bounded and named — 48 inherited fabrications in frozen documents that will be
 corrected by succession rather than by hand-edit, and prose claims that carry no
 citation at all, which no tool can see.
 
@@ -3202,9 +3295,26 @@ this repository's real defects rhyme: a scope computed into a message (#291), a
 `status` field nothing read (#292), citations checked by nobody (#294), tests
 defined below a `__main__` guard and never registered (v0.22.0), and now a
 manifest key nothing loads. Every one of them is *decoration that reads as
-enforcement*, and none of them threw. The 15 tests still hiding behind mid-file
-`__main__` guards (§28, `01KZC83EFJV7S63VAXTPRB2YH3`) are the same class, live
-at this commit.
+enforcement*, and none of them threw. The 15 tests that were hiding behind mid-file
+`__main__` guards (§28, `01KZC83EFJV7S63VAXTPRB2YH3`) were the same class, and
+v0.22.2 closed them the right way — a sweep plus the assertion that stops the
+next one, rather than the single edit that let this entry recur.
+
+**v0.24.3 adds the mirror image of that class: enforcement that reads the wrong
+evidence.** The Stop hook was not decoration — it fired, and it blocked — but
+its proof that a session had recorded work was an *uncommitted* diff, which the
+policy's own record-then-commit rhythm erases. So the gate was reliably wrong
+about exactly the sessions that behaved correctly, which is worse than a gate
+that never fires, because it trains people to route around it. §9.13 is the fix
+and it is deliberately conservative: a stamped base commit that never moves, and
+a fallback to `HEAD` whenever the stamp is absent or unresolvable, so the hook's
+worst case is the behavior it already had. The same release closed a second
+instance of the "no mechanism reads this" class from the CI side — the nightly
+compaction job's pushes triggered no workflow, so the one check that would have
+caught a bad compaction never ran and `main` sat red for two days (§8.4). It now
+runs the gates itself before pushing. And the `--keys` fix is the rarest kind:
+the code was right, the documentation was the defect, and the bug filed against
+the behavior was closed as misfiled rather than "fixed" into something worse.
 
 **Immediate decisions required:** turn on branch protection to close the
 hosted-merge residual (Open Question 7 — configuration, not code), which
@@ -3213,11 +3323,12 @@ setting now also governs whether document provenance works at all; amend spec
 §10.5 to the shipped sync flags or schedule the flags (Open Question 5); decide
 ADO adapter timing given the recorded caveats; decide whether the next
 compaction should sweep the two pre-existing orphan items; decide when
-`doc-verify --strict` becomes a CI job (Open Question 8); **move the three
-remaining mid-file `__main__` guards and add the assertion that stops the
-fourth** (§28) — this is a one-line move per file and 15 currently-dead
-regression tests, including the ones this document cites as pinning §9.8 and the
-conflict-marker guard.
+`doc-verify --strict` becomes a blocking CI job now that ADR-0009 has made it
+passable (Open Question 8); and decide whether the compaction job should get a
+credential that is not `GITHUB_TOKEN`, which is the only thing that would put
+its self-check back into `main`'s check history (§8.4). The mid-file `__main__`
+guards named here in the v0.22.1 edition were swept in v0.22.2 and are now
+asserted against (§28).
 
 **Recommended implementation order:** §32 items 9a→6→7→9, then the remaining
 half of item 1 (platform render adapters) if and when a second wiki platform

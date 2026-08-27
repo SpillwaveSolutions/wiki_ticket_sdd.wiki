@@ -198,6 +198,30 @@ Repairing the log does not repair the tracker. Two things to do by hand:
   damage. Nothing else will: an item's change detection is content-based, and
   the surviving owner's content never changed.
 
+### adopt
+
+Create a local work item from an existing remote ticket that has no
+worklog marker, link it, and stamp the ULID marker so the next sync
+updates that ticket instead of ignoring it (#385).
+
+```bash
+bin/worklog adopt --system github --key 93
+bin/worklog adopt --system github --key 93 --dry-run
+```
+
+| Flag | Meaning |
+|---|---|
+| `--system` | Tracker name; defaults to the configured adapter |
+| `--key` | Remote ticket key (GitHub issue number, `FAKE#N`, …) |
+| `--dry-run` | Print what would happen; write nothing |
+
+Use this when `sync` reports **unmarked remote tickets**. Do not `gh issue
+create` / `gh issue edit` on a worklog-managed tracker — add or update in
+the log, then sync. Child worktrees either get a `worklog add` the parent
+syncs, or they do not file tracker issues at all.
+
+Refuses a key another item already owns (same rule as `link`).
+
 ### ingest
 
 Record a remote-originated change (pull side). The event ID is
@@ -387,20 +411,32 @@ bin/worklog sync --dry-run
 | Flag | Meaning |
 |---|---|
 | `--dry-run` | Report what would happen; write nothing |
-| `--keys k1,k2` | Restrict the run to specific external keys |
+| `--keys k1,k2` | **Adds** these external keys to the run's scope; never narrows it |
 | `--push-only` / `--pull-only` | One direction only (mutually exclusive) |
 | `--retry-base-delay <s>` | Base backoff for transient adapter failures |
 
+*(0.24.3)* `--keys` is additive, not a filter: the scope is *open* ∪
+*hash-dirty* ∪ `--keys`, so naming one key does not stop the rest of a dirty
+log from syncing. There is deliberately no flag that narrows a run — a sync
+that skipped dirty items would leave the tracker further from the log, which
+is the drift `sync` exists to close. Use `--dry-run` to see what a run will
+touch before it writes.
+
 Every run ends with the drift report — one counts line, then the fields it
-overwrote on live tickets, then a `drift:` list of anything else a human
-should see (conflicts, unsupported fields on the platform, deferred items,
-degraded mappings):
+overwrote on live tickets, then first-class remote drift (#385), then a
+`drift:` list of anything else a human should see (conflicts, unsupported
+fields on the platform, deferred items, degraded mappings):
 
 ```
 sync report: created=1 updated=2 closed=1 skipped=14 pulled=1 conflicts=0 deferred=0
 overwrote live ticket fields:
   - owner/repo#412 (01KYA99T): title: 'Old title' -> 'New title'; status: 'todo' -> 'in_progress'
   (read 2 tickets in 0.31s to report the above)
+unmarked remote tickets (no worklog marker):
+  - github:93  Session A filed this
+    adopt with: worklog adopt --system github --key 93
+closed on remote, still open in the log:
+  - 01KYA99T (50)  Epic title — closed locally
 drift:
   - fields not synced on github: depends_on
 ```
@@ -416,6 +452,25 @@ its final shape before closing, and that push can rewrite a ticket somebody
 else filed. The dry run used to return early on the close path and print only
 `would close #123` — silent in exactly the case where a field write is least
 expected. It now predicts what the real run does on both paths.
+
+*(0.24.8)* Create-vs-update is decided by `remembered_key`: folded
+`external.key` if present, otherwise `last_pushed_key` in the gitignored
+`.work/sync-state.json`. A checkout that throws away an uncommitted `link`
+event used to mint a second ticket (#382); the remembered key updates the
+original and `record_link` restores the folded pointer. `worklog unlink`
+clears `last_pushed_*` so a deliberate unlink still files fresh.
+
+*(Unreleased, #385)* `--push-only` still does not ingest remote title/body
+edits, but it **does** observe the tracker for two gaps a log-as-source-of-truth
+run otherwise cannot see:
+
+- **Unmarked remotes** (no `worklog:` marker in the body) print as their own
+  block, not as "new work arriving". Absorb one with `worklog adopt --system
+  github --key N`.
+- **Closed on remote, still open in the log.** Sync closes the log item
+  (`worklog close`, resolution `closed remotely`) and does **not** push the
+  open state back. `--dry-run` names the `worklog close <id>` instead of
+  writing.
 
 A ticket the adapter reports **gone** (definitely not found, not a transient
 failure) is marked and not retried on later runs; re-`link`ing the item to a
@@ -442,6 +497,28 @@ sync: 1 ticket(s) claimed by more than one item — NOT pushed (github#226)
 Do run that last command. Unlinking the impostor does not by itself repair the
 ticket: change detection is content-based and the surviving owner's content
 never changed, so it stays out of scope until `--keys` forces it in.
+
+### dedupe
+
+Find remote tickets that share a worklog marker — the inverse of github#226
+(one item, many keys). Default is a dry-run report. Agreed groups (all open
+or all closed) can be collapsed; mixed Done/To-Do groups are reported as
+conflicts and never auto-collapsed. Same title without a shared marker is
+low-confidence and never auto-collapsed (#383).
+
+```bash
+bin/worklog dedupe
+bin/worklog dedupe --show-conflicts
+bin/worklog dedupe --collapse-agreed
+```
+
+| Flag | Meaning |
+|---|---|
+| `--dry-run` | Print decisions; close nothing (the default when `--collapse-agreed` is omitted) |
+| `--collapse-agreed` | Close extras in agreed groups; re-link the survivor; write a pointer in the extra's resolution |
+| `--show-conflicts` | Ask for mixed-state groups by name (they are listed either way) |
+
+Collapse never deletes. The survivor is the folded key, else `last_pushed_key`, else the earliest key. Run `--dry-run` first on a live board.
 
 ### adapter
 

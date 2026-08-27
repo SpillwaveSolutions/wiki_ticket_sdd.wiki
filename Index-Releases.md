@@ -2,6 +2,45 @@
 
 _What shipped, with the frozen evidence for each release. Generated; do not edit._
 
+## v0.24.9 — 2026-08-27
+
+- Roadmap snapshot: [[Roadmap-2026-08-27_v0.24.9-release]]
+- Shipped: Release v0.24.9: absorb unmarked remotes and closed-on-remote
+
+## v0.24.8 — 2026-08-26
+
+- Roadmap snapshot: [[Roadmap-2026-08-26_v0.24.8-release]]
+- Shipped: Release v0.24.8: stop sync dupes and generated-file merge fights
+- Shipped: Sync must not mint a second ticket after git throws the link away (#382)
+- Shipped: worklog dedupe: collapse agreed marker copies, report conflicts (#383)
+- Shipped: Generated roadmap and IA must merge without a conflict (#381)
+
+## v0.24.7 — 2026-08-25
+
+- Roadmap snapshot: [[Roadmap-2026-08-25_v0.24.7-release]]
+- Shipped: Bot pushes to main skip CI, so a broken main goes unnoticed (#361)
+- Shipped: Align design-docs prompt companion pins
+- Shipped: Stamp git_hash on frozen design sidecars so CI goes green (#377)
+- Shipped: Release v0.24.7 silent-skip gates
+- Shipped: Classify docs/design/ (singular) and project_notes as real doc types
+- Shipped: init.sh copies doc_verify, provenance, and session-end.sh (#344)
+
+## v0.24.6 — 2026-08-24
+
+- Roadmap snapshot: [[Roadmap-2026-08-24_v0.24.6-release]]
+- Shipped: Release v0.24.6 Claude Code packaging pins
+
+## v0.24.5 — 2026-08-24
+
+- Roadmap snapshot: [[Roadmap-2026-08-24_v0.24.5-release]]
+- Shipped: Release v0.24.5 mermaid-first design docs
+
+## v0.24.3 — 2026-08-18
+
+- Design: [[Code-Walkthrough-2026-08-18_v0.24.3-release]]
+- Design: [[Design-Doc-2026-08-18_v0.24.3-release]]
+- Roadmap snapshot: [[Roadmap-2026-08-18_v0.24.3-release]]
+
 ## v0.23.0 — 2026-08-07
 
 - Roadmap snapshot: [[Roadmap-2026-08-07_v0.23.0-release]]

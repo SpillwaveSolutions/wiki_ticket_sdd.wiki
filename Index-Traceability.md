@@ -2,6 +2,145 @@
 
 _The evidence chain: plan → item → ticket → code → release, forward and backward. Generated from `docs/.index/_graph.json`; do not edit._
 
+### Release v0.24.9: absorb unmarked remotes and closed-on-remote
+`01M12PR4SEMBXW56VP6TC63X81` · status: done
+- lands-in: pr/388
+- targets: release/v0.24.9
+
+### Push-only sync absorbs unmarked remotes and closed-on-remote drift
+`01M12FX1MV11180BVA967VQBYP` · status: done
+- lands-in: pr/386
+- references: [github#385](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/385)
+
+### Generated roadmap and IA must merge without a conflict
+`01M106V1GYP4MKA3NMV1Z5VS0E` · status: done
+- belongs-to: Release v0.24.8: stop sync dupes and generated-file merge fights
+- lands-in: pr/384
+- references: [github#381](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/381)
+- targets: release/v0.24.8
+
+### worklog dedupe: collapse agreed marker copies, report conflicts
+`01M106V1FJJD36FRW4QB1SJCG4` · status: done
+- belongs-to: Release v0.24.8: stop sync dupes and generated-file merge fights
+- lands-in: pr/384
+- references: [github#383](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/383)
+- targets: release/v0.24.8
+
+### Sync must not mint a second ticket after git throws the link away
+`01M106V1E5RB5YEJ3MXPEB1N4E` · status: done
+- belongs-to: Release v0.24.8: stop sync dupes and generated-file merge fights
+- lands-in: pr/384
+- references: [github#382](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/382)
+- targets: release/v0.24.8
+
+### Release v0.24.8: stop sync dupes and generated-file merge fights
+`01M106V1CN004P95YGSKXX69Q3` · status: done
+- lands-in: pr/384
+- targets: release/v0.24.8
+- contains: Sync must not mint a second ticket after git throws the link away
+- contains: worklog dedupe: collapse agreed marker copies, report conflicts
+- contains: Generated roadmap and IA must merge without a conflict
+
+### init.sh copies doc_verify, provenance, and session-end.sh
+`01M0X4NZQVZWRKYXTETWSSH6QN` · status: done
+- belongs-to: Release v0.24.7 silent-skip gates
+- lands-in: pr/378
+- references: [github#344](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/344)
+- targets: release/v0.24.7
+
+### Classify docs/design/ (singular) and project_notes as real doc types
+`01M0X4NNV2BV3BZSRN7BTPQ1RT` · status: done
+- belongs-to: Release v0.24.7 silent-skip gates
+- lands-in: pr/378
+- targets: release/v0.24.7
+
+### Release v0.24.7 silent-skip gates
+`01M0X4NNQ52FNJ7JQHBHYXHSN2` · status: done
+- lands-in: pr/378
+- lands-in: pr/379
+- targets: release/v0.24.7
+- contains: Classify docs/design/ (singular) and project_notes as real doc types
+- contains: init.sh copies doc_verify, provenance, and session-end.sh
+
+### Stamp git_hash on frozen design sidecars so CI goes green
+`01M0X499FE5FZCQG0J4H078366` · status: done
+- lands-in: pr/378
+- references: [github#377](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/377)
+- targets: release/v0.24.7
+
+### Align design-docs prompt companion pins
+`01M0V0ZQ56VWB1QMTP8HRXKCXG` · status: done
+- lands-in: pr/375
+- lands-in: pr/378
+- targets: release/v0.24.7
+
+### Release v0.24.6 Claude Code packaging pins
+`01M0TSFFFHSSCXE44PPY3BC59H` · status: done
+- lands-in: pr/373
+- targets: release/v0.24.6
+
+### Release v0.24.5 mermaid-first design docs
+`01M0TQ90FYZXRJ637E58FCT5WJ` · status: done
+- lands-in: pr/371
+- targets: release/v0.24.5
+
+### Phase 2-3 style plugins + AGER polish
+`01M0KCDVAYS67SPN8FHAYY4DWX` · status: in_progress
+- belongs-to: multi-host plugin matrix + three-host hooks
+
+### Phase 1 ContentPack three-host hooks
+`01M0KCDV94P4YPBXJXQZNNGQTM` · status: in_progress
+- belongs-to: multi-host plugin matrix + three-host hooks
+
+### Phase 1 foundation + wiki_ticket_sdd hosts
+`01M0KCDV7AQEQ61TA2MYN3M5C3` · status: in_progress
+- belongs-to: multi-host plugin matrix + three-host hooks
+
+### Phase 0 shared three-host hook template
+`01M0KCDV5GP8BMZT142MMAPAG7` · status: in_progress
+- belongs-to: multi-host plugin matrix + three-host hooks
+
+### multi-host plugin matrix + three-host hooks
+`01M0KCDKJRAZYMWDD9PFGHC6XY` · status: in_progress
+- contains: Phase 0 shared three-host hook template
+- contains: Phase 1 foundation + wiki_ticket_sdd hosts
+- contains: Phase 1 ContentPack three-host hooks
+- contains: Phase 2-3 style plugins + AGER polish
+
+### Release v0.24.3
+`01M0B004MDMSVF1VT3F4PCCPKV` · status: done
+
+### No way to restrict a sync to specific items -- --keys widens scope, it cannot narrow it
+`01M09DV3XKWJV5VVNYPJC9PRVF` · status: done
+
+### Bot pushes to main skip CI, so a broken main goes unnoticed
+`01M09DEB5YMZRHRBZB8GADMKY0` · status: done
+- lands-in: pr/378
+- references: [github#361](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/361)
+- targets: release/v0.24.7
+
+### Scheduled compaction pushes a stale IA manifest and roadmap to main
+`01M095WZRZC0J94D3FDZV9Q7V0` · status: done
+
+### Wave C: require identity on knowledge-tree writes
+`01M06BRQPQ8408XTDYTMY2JYFE` · status: done
+- references: [github#356](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/356)
+- targets: release/v0.24.1
+
+### Stop hook cannot see work that was recorded and then committed
+`01M032YRXR61XAJBBNP355AVQW` · status: done
+- references: [github#352](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/352)
+
+### Stop hook accuses a correctly-logged worktree session of skipping the log
+`01KZY2EVJMFERMM4PGPKM0QE58` · status: done
+- references: [github#349](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/349)
+
+### Fix TestStrictIsPassable dependency on ambient git clone depth
+`01KZY0B9KQBKH6NFGBA0YFSYQA` · status: done
+
+### doc-verify --strict is un-passable once a frozen doc carries a fabricated citation
+`01KZWHQN8AHWFBC7JV4N6XPVNK` · status: done
+
 ### Cut v0.23.0 release
 `01KZD8FBVV2AP9JKMMCX1YWDEP` · status: done
 - targets: release/v0.23.0
