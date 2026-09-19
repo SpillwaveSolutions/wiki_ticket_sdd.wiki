@@ -14,11 +14,12 @@
 - [[ADR-0008-document-provenance-depends-on-merge-com]]
 - [[ADR-0009-a-frozen-document-s-fabricated-citations]]
 - [[ADR-0010-native-auto-merge-once-required-checks-e]]
+- [[ADR-0011-bot-prs-land-through-the-merge-gate-with]]
 
 ### History
 
 - [[Index-Releases]]
-- Latest snapshot: [[Roadmap-2026-09-02_v0.24.10-release]]
+- Latest snapshot: [[Roadmap-2026-09-19_v0.24.11-release]]
 - [[Index-Status]]
 - [[Index-Decisions]]
 

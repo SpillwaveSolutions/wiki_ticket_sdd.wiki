@@ -447,7 +447,7 @@ Local items become tickets. The pull side ships too (§18 step 8): remote change
 
 - **Scope** — every open item (`todo` / `in_progress` / `blocked`), **plus** any closed item still carrying dirty external identity — canonical hash ≠ `last_pushed_hash` — which stays in scope exactly until its closure is pushed. Once hashes match, the item is inert and never rescanned (§10.5).
 - **Skip unchanged** — §10.3's canonical hash, compared against `items.<ulid>.last_pushed_hash` in the gitignored, per-clone `.work/sync-state.json`. Equal → skip.
-- **Idempotency** — the rule that moved here intact from the adapter contract, because it was always the single most important one: **push must be idempotent, keyed by item ULID** (invariant §15.5). Every ticket body embeds a marker line, `<!-- worklog:<ULID> -->`; before creating, the skill searches the tracker for that marker and updates the hit instead of creating. A retried push must find, never duplicate — without this, a retried subagent opens duplicate tickets.
+- **Idempotency** — the rule that moved here intact from the adapter contract, because it was always the single most important one: **push must be idempotent, keyed by item ULID** (invariant §15.5). Every ticket body embeds a marker line, `<!-- worklog:<ULID> -->`; before creating, the skill searches the tracker for that marker and updates the hit instead of creating. A retried push must find, never duplicate — without this, a retried subagent opens duplicate tickets. *(0.24.11, #412)* The dispatcher implements this as the third source of `remembered_key`: the marker-to-key map that `observe_remote` builds from the listing it already makes, after the log's `external.key` and the per-clone `last_pushed_key`. It is bounded by what the adapter's pull returns (a capped or lagging listing can still miss), so `dedupe` remains the backstop.
 - **Recording** — after a successful push, `worklog link <ulid> --system <s> --key <k> --url <u> --hash <h>` appends the §5.3 `link` event. This is **the only way external identity enters the log.** Then `last_pushed_hash` is updated in sync-state.
 - **Close** — a locally closed item (`done` / `cancelled`) closes the remote ticket with a short comment naming the resolution, then updates `last_pushed_hash`. No second `link` — identity is already recorded.
 
@@ -563,7 +563,7 @@ worklog sync --scope all           # everything open; slow; manual only
 worklog sync --keys PROJ-412,...   # ADDS these to the scope; never narrows it
 worklog sync --report              # print drift, change NOTHING
 worklog sync --apply               # apply LWW, emit conflicts
-worklog sync --dry-run             # print the events that WOULD be appended
+worklog sync --dry-run             # alias of --report: one code path, nothing written
 ```
 
 `--keys` is additive, not a filter. The push scope is *open* ∪ *hash-dirty* ∪ `--keys`, so naming one key does not stop the rest of a dirty log from syncing. There is deliberately no flag that narrows a run: a sync that skipped dirty items would leave the tracker further from the log, which is the drift `sync` exists to close. When you want to know what a run will touch, `--dry-run` prints it before anything is written.
@@ -863,7 +863,7 @@ state this rule to their authors.
 | `fold()` succeeds with zero orphans | PR | warn |
 | `roadmap.md` matches regenerated output | PR | hard fail |
 | Compaction | nightly, main | hard fail, no partial write |
-| `sync --report` drift summary | nightly | post as a comment; never fail |
+| `sync --report` drift summary | after each merge to main (`worklog-post-merge`) | post as a PR comment; never fail |
 | PR-simulation integration suite (`tests/test_integration.py`) | PR | hard fail |
 
 ---
