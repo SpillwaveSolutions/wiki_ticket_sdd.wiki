@@ -2,6 +2,259 @@
 
 _The evidence chain: plan → item → ticket → code → release, forward and backward. Generated from `docs/.index/_graph.json`; do not edit._
 
+### CI wiring docs and the GitHub Actions to Azure Pipelines mapping table
+`01M2XCWMVEH3XFP2VPS9JBD6XX` · status: todo
+- belongs-to: #413: Azure Pipelines template from init.sh
+- references: [github#433](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/433)
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### #413: Azure Pipelines template from init.sh
+`01M2XCWMVEH3XFP2VPS9JBD6XV` · status: todo
+- belongs-to: Fix the v0.24.10 review findings and close #412 and #413
+- references: [github#432](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/432)
+- contains: CI wiring docs and the GitHub Actions to Azure Pipelines mapping table
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### Regenerate the live design docs for v0.24.10
+`01M2XCWMVEH3XFP2VPS9JBD6XS` · status: todo
+- belongs-to: Release gate for design-doc freshness in doc-verify --strict
+- references: [github#431](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/431)
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### Release gate for design-doc freshness in doc-verify --strict
+`01M2XCWMVEH3XFP2VPS9JBD6XQ` · status: todo
+- belongs-to: Fix the v0.24.10 review findings and close #412 and #413
+- references: [github#430](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/430)
+- contains: Regenerate the live design docs for v0.24.10
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### #413: CI as the authoritative syncer behind ticketing.sync_owner: ci
+`01M2XCWMVEH3XFP2VPS9JBD6XN` · status: todo
+- belongs-to: Fix the v0.24.10 review findings and close #412 and #413
+- references: [github#429](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/429)
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### sync --report drift is never masked and the local-only comment is suppressed
+`01M2XCWMVEH3XFP2VPS9JBD6XK` · status: todo
+- belongs-to: Bot PRs use the WORKLOG_BOT_PAT identity
+- references: [github#428](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/428)
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### Pipeline hygiene: supersede open bot PRs, delete-branch, explicit loop guard
+`01M2XCWMVEH3XFP2VPS9JBD6XH` · status: todo
+- belongs-to: Bot PRs use the WORKLOG_BOT_PAT identity
+- references: [github#427](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/427)
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### Bot PRs use the WORKLOG_BOT_PAT identity
+`01M2XCWMVEH3XFP2VPS9JBD6XF` · status: todo
+- belongs-to: Fix the v0.24.10 review findings and close #412 and #413
+- references: [github#426](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/426)
+- contains: Pipeline hygiene: supersede open bot PRs, delete-branch, explicit loop guard
+- contains: sync --report drift is never masked and the local-only comment is suppressed
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### Interim merge-gate hardening and ADR-0011
+`01M2XCWMVEH3XFP2VPS9JBD6XD` · status: todo
+- belongs-to: Fix the v0.24.10 review findings and close #412 and #413
+- references: [github#425](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/425)
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### adapter check says when the clone has no push memory
+`01M2XCWMVEH3XFP2VPS9JBD6XB` · status: todo
+- belongs-to: #412: consult the remote marker map before creating a ticket
+- references: [github#424](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/424)
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### sync --explain and report hints
+`01M2XCWMVEH3XFP2VPS9JBD6X9` · status: todo
+- belongs-to: #412: consult the remote marker map before creating a ticket
+- references: [github#423](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/423)
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### Probe guard when the listing fails and the clone has no push memory
+`01M2XCWMVEH3XFP2VPS9JBD6X7` · status: todo
+- belongs-to: #412: consult the remote marker map before creating a ticket
+- references: [github#422](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/422)
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### #412: consult the remote marker map before creating a ticket
+`01M2XCWMVD7KJ01FCNEV1X8237` · status: todo
+- belongs-to: Fix the v0.24.10 review findings and close #412 and #413
+- references: [github#421](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/421)
+- contains: Probe guard when the listing fails and the clone has no push memory
+- contains: sync --explain and report hints
+- contains: adapter check says when the clone has no push memory
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### Retention tests and doc renumbering
+`01M2XCWMVD7KJ01FCNEV1X8235` · status: todo
+- belongs-to: Retention: stop re-snapshotting archived items into done.jsonl
+- references: [github#420](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/420)
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### Archive-aware duplicate ownership check and untracked-archive guard
+`01M2XCWMVD7KJ01FCNEV1X8233` · status: todo
+- belongs-to: Retention: stop re-snapshotting archived items into done.jsonl
+- references: [github#419](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/419)
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### Tolerate a corrupt archive line and warn on ignored retention config values
+`01M2XCWMVD7KJ01FCNEV1X8231` · status: todo
+- belongs-to: Retention: stop re-snapshotting archived items into done.jsonl
+- references: [github#418](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/418)
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### Parent veto in eviction, live children only
+`01M2XCWMVD7KJ01FCNEV1X822Z` · status: todo
+- belongs-to: Retention: stop re-snapshotting archived items into done.jsonl
+- references: [github#417](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/417)
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### Cap counts only items present in done.jsonl and unparseable ts never occupies a cap slot
+`01M2XCWMVD7KJ01FCNEV1X822X` · status: todo
+- belongs-to: Retention: stop re-snapshotting archived items into done.jsonl
+- references: [github#416](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/416)
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### Retention: stop re-snapshotting archived items into done.jsonl
+`01M2XCWMVD7KJ01FCNEV1X822V` · status: in_progress
+- belongs-to: Fix the v0.24.10 review findings and close #412 and #413
+- references: [github#415](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/415)
+- contains: Cap counts only items present in done.jsonl and unparseable ts never occupies a cap slot
+- contains: Parent veto in eviction, live children only
+- contains: Tolerate a corrupt archive line and warn on ignored retention config values
+- contains: Archive-aware duplicate ownership check and untracked-archive guard
+- contains: Retention tests and doc renumbering
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### Council review, single edit pass, and plan capture
+`01M2XCWMVD7KJ01FCNEV1X822S` · status: done
+- belongs-to: Fix the v0.24.10 review findings and close #412 and #413
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### Fix the v0.24.10 review findings and close #412 and #413
+`01M2XCWMV0QYM4ZRBWN1V1327B` · status: todo
+- references: [github#414](https://github.com/SpillwaveSolutions/wiki_ticket_sdd/issues/414)
+- contains: Council review, single edit pass, and plan capture
+- contains: Retention: stop re-snapshotting archived items into done.jsonl
+- contains: #412: consult the remote marker map before creating a ticket
+- contains: Interim merge-gate hardening and ADR-0011
+- contains: Bot PRs use the WORKLOG_BOT_PAT identity
+- contains: #413: CI as the authoritative syncer behind ticketing.sync_owner: ci
+- contains: Release gate for design-doc freshness in doc-verify --strict
+- contains: #413: Azure Pipelines template from init.sh
+- produced-by: [[Plan-review-v0-24-10-and-open-tickets]]
+
+### Release v0.24.10: merge pipeline, retention, bot PR landing
+`01M1FX9JR00XVYMRC6ZB3RDT7W` · status: done
+- targets: release/v0.24.10
+
+### Bot PR dispatch check-runs do not satisfy required checks
+`01M1FT2SP2GVMC45FDM0J6129V` · status: done
+- lands-in: pr/409
+- targets: release/v0.24.10
+
+### compact.yml git add archive.jsonl is fatal when the file does not exist
+`01M1FRNE2M52PEG41E26BNW61B` · status: done
+- belongs-to: Retention: compact evicts old done.jsonl into an archive
+- lands-in: pr/407
+- targets: release/v0.24.10
+
+### Bot-created compact PRs wait for workflow approval
+`01M1A0SNQQYZHGR7P8R35YFR71` · status: done
+- lands-in: pr/406
+- targets: release/v0.24.10
+
+### post-merge.yml YAML invalid: python heredoc dedents to column 0
+`01M19YV9VCDNTVPXAHW3D2NSA5` · status: done
+- belongs-to: Implement worklog sync --report; land compact/post-merge via PR
+- lands-in: pr/402
+- targets: release/v0.24.10
+
+### Retention: compact evicts old done.jsonl into an archive
+`01M19XRRZ2894K7XE59RX1EAY1` · status: done
+- lands-in: pr/405
+- targets: release/v0.24.10
+- contains: compact.yml git add archive.jsonl is fatal when the file does not exist
+- produced-by: [[Plan-retention]]
+
+### MIGRATE_MS is a year off (decodes to 2025-07-19)
+`01M19XRRWXHM72JBY29FQRRMEJ` · status: done
+- lands-in: pr/406
+- targets: release/v0.24.10
+
+### Close published.jsonl item; triage five stale in_progress
+`01M19XRRTTWDBN0SRGDZ1VN35G` · status: done
+- lands-in: pr/404
+- targets: release/v0.24.10
+
+### Implement worklog sync --report; land compact/post-merge via PR
+`01M19XR46836RE9JSHJHM2DSGC` · status: done
+- lands-in: pr/401
+- targets: release/v0.24.10
+- contains: post-merge.yml YAML invalid: python heredoc dedents to column 0
+
+### README positioning vs beads, spec-kit, GitHub Projects; demote graph-engineering essay
+`01M19TTXCBH3M4Z1NRS652QMPD` · status: done
+- targets: release/v0.24.10
+
+### Truth hygiene: spec fold/watermark, adapters exit-3, HOSTS/PORTS, plan-vs-ADR, freeze cap
+`01M19T3CY572RT614FPDJYVTZJ` · status: done
+- targets: release/v0.24.10
+
+### triggers: config block for PR vs release generation
+`01M19RPMRNDZ74HD43MXJ6BPNA` · status: done
+- lands-in: pr/398
+- targets: release/v0.24.10
+
+### worklog wiki-plan: frozen-guard and render-hash skip in code
+`01M18TDMWFXHTKD7PF3KT5Q95S` · status: done
+- lands-in: pr/397
+- targets: release/v0.24.10
+
+### Replace persona ONBOARDING.md with a real WikiTicket onboarding
+`01M18SFYFC72094QJBT8W9PWZC` · status: done
+- targets: release/v0.24.10
+
+### Remove OKF write path and worklog-session skill from the plugin
+`01M18SFYDE8B64PN3YPE360KT4` · status: done
+- targets: release/v0.24.10
+
+### Document ruleset bypass as github-actions[bot] user
+`01M18S278XJ5W7QWSVC37N9AP7` · status: done
+- belongs-to: Faster merge: auto-merge + post-merge CI
+- targets: release/v0.24.10
+
+### Batch ceremony PRs; ADR-0010 native auto-merge
+`01M18REAAHRPKS6P4AT071T8MR` · status: done
+- belongs-to: Faster merge: auto-merge + post-merge CI
+- targets: release/v0.24.10
+
+### Post-merge CI regenerates roadmap/index and reports sync drift
+`01M18REA7YDR9FHA1PWJ5DPHX4` · status: done
+- belongs-to: Faster merge: auto-merge + post-merge CI
+- lands-in: pr/394
+- targets: release/v0.24.10
+
+### Enable auto-merge and required checks on main
+`01M18REA5STM4FX1G3FA5TMX38` · status: done
+- belongs-to: Faster merge: auto-merge + post-merge CI
+- lands-in: pr/394
+- targets: release/v0.24.10
+
+### Faster merge: auto-merge + post-merge CI
+`01M18RE2Y7BR0ZAK2EHBSD65AM` · status: done
+- lands-in: pr/394
+- targets: release/v0.24.10
+- contains: Enable auto-merge and required checks on main
+- contains: Post-merge CI regenerates roadmap/index and reports sync drift
+- contains: Batch ceremony PRs; ADR-0010 native auto-merge
+- contains: Document ruleset bypass as github-actions[bot] user
+
+### Convert published.json to JSONL ledger with union merge
+`01M18QBM233GRTVR7JRXSVNK66` · status: done
+
 ### Release v0.24.9: absorb unmarked remotes and closed-on-remote
 `01M12PR4SEMBXW56VP6TC63X81` · status: done
 - lands-in: pr/388
@@ -85,23 +338,23 @@ _The evidence chain: plan → item → ticket → code → release, forward and 
 - targets: release/v0.24.5
 
 ### Phase 2-3 style plugins + AGER polish
-`01M0KCDVAYS67SPN8FHAYY4DWX` · status: in_progress
+`01M0KCDVAYS67SPN8FHAYY4DWX` · status: cancelled
 - belongs-to: multi-host plugin matrix + three-host hooks
 
 ### Phase 1 ContentPack three-host hooks
-`01M0KCDV94P4YPBXJXQZNNGQTM` · status: in_progress
+`01M0KCDV94P4YPBXJXQZNNGQTM` · status: cancelled
 - belongs-to: multi-host plugin matrix + three-host hooks
 
 ### Phase 1 foundation + wiki_ticket_sdd hosts
-`01M0KCDV7AQEQ61TA2MYN3M5C3` · status: in_progress
+`01M0KCDV7AQEQ61TA2MYN3M5C3` · status: cancelled
 - belongs-to: multi-host plugin matrix + three-host hooks
 
 ### Phase 0 shared three-host hook template
-`01M0KCDV5GP8BMZT142MMAPAG7` · status: in_progress
+`01M0KCDV5GP8BMZT142MMAPAG7` · status: cancelled
 - belongs-to: multi-host plugin matrix + three-host hooks
 
 ### multi-host plugin matrix + three-host hooks
-`01M0KCDKJRAZYMWDD9PFGHC6XY` · status: in_progress
+`01M0KCDKJRAZYMWDD9PFGHC6XY` · status: cancelled
 - contains: Phase 0 shared three-host hook template
 - contains: Phase 1 foundation + wiki_ticket_sdd hosts
 - contains: Phase 1 ContentPack three-host hooks

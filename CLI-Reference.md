@@ -264,6 +264,44 @@ bin/worklog wiki-add docs/plans/2026-07-18-work-taxonomy.md \
     --key work-taxonomy --title "Work taxonomy plan"
 ```
 
+### wiki-plan
+
+Publish dispatcher: frozen-guard + render-hash skip. Reads
+`docs/.index/publish-manifest.json` and the folded ledger; prints JSON
+`{publish, skip, frozen_violations}`. Exit 1 on frozen `source_hash`
+drift — do not publish. wiki-publish runs this instead of hashing files.
+
+```bash
+bin/worklog wiki-plan
+```
+
+`--manifest PATH` overrides the default.
+
+### triggers
+
+Per-event artifact routing from `.work/config.yml`. Prints JSON
+`{event, actions}` for one event, or every event as a dict. Skills and
+post-merge CI read this instead of hardcoding when to ticket-sync /
+wiki-publish / regenerate docs.
+
+Events: `plan-capture`, `pr-open`, `pr-merge`, `release`, `status-report`.
+An event key that is present (even as `[]`) is the authority. Missing keys
+fall back to defaults, then to the legacy knobs (`release.sync_docs`,
+`sync.push_on_capture`, `status.publish`).
+
+```bash
+bin/worklog triggers pr-merge
+bin/worklog triggers
+```
+
+### wiki-get
+
+Fold the published.jsonl ledger. One key, or every page as a JSON dict.
+
+```bash
+bin/worklog wiki-get plan/x
+```
+
 ### list
 
 List open items, sorted by priority. `--all` includes closed ones.
@@ -406,11 +444,13 @@ not an error.
 
 ```bash
 bin/worklog sync --dry-run
+bin/worklog sync --report    # alias of --dry-run
 ```
 
 | Flag | Meaning |
 |---|---|
 | `--dry-run` | Report what would happen; write nothing |
+| `--report` | Alias of `--dry-run`. Spec §10.5 / post-merge CI. |
 | `--keys k1,k2` | **Adds** these external keys to the run's scope; never narrows it |
 | `--push-only` / `--pull-only` | One direction only (mutually exclusive) |
 | `--retry-base-delay <s>` | Base backoff for transient adapter failures |
@@ -1027,10 +1067,12 @@ hook with `--no-verify` only defers the failure.
   registry (`.work/.sessions`) is heartbeated by the `UserPromptSubmit` hook
   and pruned by `SessionEnd`, because the harness is the only thing that knows
   a session is one session — a short-lived CLI cannot tell.
-- **Merging is gated by `merge-when-green.sh`**, and auto-merge on green is
-  on by default; teams that want a human on the trigger set
-  `features.auto_merge_on_green: false` in `.work/config.yml` (advisory
-  mode: the script reports green, a human merges).
+- **Merging is gated by `merge-when-green.sh`**, which arms
+  `gh pr merge --auto --merge` (ADR-0010) and polls at 60s as fallback.
+  Auto-merge on green is on by default; teams that want a human on the
+  trigger set `features.auto_merge_on_green: false` in `.work/config.yml`
+  (advisory mode: the script reports green, a human merges). Never squash
+  (ADR-0008).
 - **Never hand-edit `.work/*.jsonl`** — no editors, no `echo >>`. The CLI's
   `append()` is the only writer; it does a single atomic newline-terminated
   write and self-heals a missing trailing newline left by a hand edit.

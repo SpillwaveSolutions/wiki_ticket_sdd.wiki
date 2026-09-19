@@ -3,7 +3,7 @@
 # Worklog: Visible-WIP Work Tracking Spec
 
 **Version:** 1.9
-**Status:** Implemented through §18 step 8; wiki publish (step 9) done for github-wiki; step 10 outstanding; step 11 (typed adapter contract) shipping; step 12 (work taxonomy) in progress on this branch
+**Status:** Implemented through §18 step 10 (`status-report` shipped; Q4 closed as narrative-only). Wiki publish (step 9) done for github-wiki. Step 11 (typed adapter contract) shipping. Step 12 (work taxonomy) fields are live.
 
 **Changes since 1.8:** New §13.4 — ticket bodies must be readable by a junior dev or a PM (what + why, no ULIDs in the reading path); the `body` field is authored via `worklog add/update --body` and plain description lines under task checkboxes in `## Tasks`, and a marker-only ticket body is a policy violation. The field always existed in the canonical hash (§10.3) and sync path; 1.9 makes authoring it mandatory for skill-created items.
 
@@ -65,8 +65,9 @@ AGENTS.md -> CLAUDE.md           # symlink; see §4.1
 .work/
   config.yml                     # machine-readable settings (committed)
   todo.jsonl                     # append-only event log, open items
-  done.jsonl                     # append-only, closed items (written by compactor only)
-  published.json                 # doc path -> wiki page id/url (committed)
+  done.jsonl                     # recent closed items (written by compactor only)
+  archive.jsonl                  # closed items past retention (compactor only, never deleted)
+  published.jsonl                # append-only wiki ledger (committed, merge=union)
   sync-state.json                # per-clone sync bookkeeping (GITIGNORED)
   changeset.json                 # sync phase-1 output (GITIGNORED)
   results/                       # sync phase-2 output (GITIGNORED)
@@ -173,19 +174,28 @@ status:
   default_kind: daily
   week_starts: monday
   timecard:
-    include_hours: false       # see §17 open question 4
+    include_hours: false       # spec §17 Q4 closed: narrative only; this knob is dead
     actor: rick                # whose work the timecard covers
-  publish: true                # push status reports to the wiki on generation
 
 sync:
   active_window_days: 14       # scope of `sync --scope active`
   conflict_policy: report      # the only policy; auto-resolve descoped
-  push_on_capture: true
+
+# Per-event artifact routing. `worklog triggers <event>` is the reader.
+# An event key that is present (even as []) is the authority.
+triggers:
+  plan-capture: [ticket-sync, wiki-publish:plans]
+  pr-open: [pr-description]
+  pr-merge: [roadmap-render, ticket-sync:close]
+  release: [design-doc, code-walkthrough, user-guide, readme, wiki-publish, ticket-sync]
+  status-report: [wiki-publish:status]
 ```
 
 **Not configurable, deliberately:** the body-size cap (§8.3) is derived from `PIPE_BUF`, not chosen. It lives in the code as a constant with a comment. Exposing it as `max_body_kb` invites someone setting it to 64 and silently losing atomic appends — a knob whose only valid value is the default is a trap, not a feature.
 
-**Resolution rule:** there is no executable to resolve. The skills read `ticketing.system` and `wiki.system`; the core never branches on either beyond checking for `none` (§9.1). If the tooling a skill needs is missing, everything degrades to local-only with a warning — it never fails a command.
+**Resolution rule:** there is no executable to resolve. The skills read `ticketing.system`, `wiki.system`, and `worklog triggers <event>`; the core never branches on the wiki/ticket system beyond checking for `none` (§9.1). If the tooling a skill needs is missing, everything degrades to local-only with a warning — it never fails a command.
+
+`sync.push_on_capture` and `status.publish` remain as legacy fallbacks when the matching `triggers:` event key is absent. `release.sync_docs` is the same for the release row. New installs use `triggers:` only.
 
 ---
 
@@ -225,7 +235,7 @@ Each line of `todo.jsonl` is one immutable event. State is a **fold** over event
 | `reopen` | Moves a closed item back. The compactor pulls it from `done.jsonl` on next run. |
 | `link` | Records external identity: `set.external`. Appended by `worklog link` after a successful push (§9.2). |
 | `conflict` | Records an unresolved both-sides-changed field. Never changes state; surfaced in reports. |
-| `snapshot` | Compactor output only. Full item state; supersedes all events with `ev` ≤ watermark. |
+| `snapshot` | Compactor output only. Full item state for one item; supersedes that item's events with `ev` ≤ this snapshot's `through` (ADR-0007). Items with no snapshot are never watermarked. |
 | `compact` | Compactor watermark marker. `{"op":"compact","through":"<ulid>"}` |
 
 ### 5.4 Item fields
@@ -289,11 +299,19 @@ fold(lines) -> {item_id: item_state}
 1. Parse each line. On parse error: emit to stderr, skip the line, do NOT abort.
    A corrupt line must never prevent reading the rest of the log.
 2. Dedupe by `ev`. First occurrence wins (they're identical by construction).
-3. Sort ascending by `ev`. ULIDs are lexicographically time-ordered, so this is a
-   plain string sort. Ties broken by `actor` then full-line hash — deterministic
-   across machines.
-4. Discard every event with `ev` <= the highest `compact.through` watermark,
-   EXCEPT `snapshot` events.
+3. Sort. After dedupe, `ev` is a total order — no two remaining events share an
+   `ev`, so there is no actor/line-hash tiebreak (removed; it advertised a
+   guarantee that came from the dedupe above it). Ordinary events sort by
+   `ev`. A snapshot with `through` sorts at that `through` (not at its mint
+   `ev`) so later branch events apply on top of it rather than being replaced
+   by it (ADR-0007, `fold.position`).
+4. Apply the compaction watermark PER ITEM (ADR-0007). An item with no
+   snapshot never has events dropped. An item with a snapshot drops only its
+   own events at or below that snapshot's `through` — the highest `ev` the
+   compactor actually folded for that item. Snapshots themselves are kept.
+   Legacy snapshots without `through` fall back to the global compact
+   watermark. There is no global "discard every event with `ev` <= max
+   compact.through" rule.
 5. Apply in order:
      create   -> initialize item, apply `set`
      snapshot -> replace item state entirely
@@ -306,9 +324,9 @@ fold(lines) -> {item_id: item_state}
    with `_orphan: true`. Report; do not crash. This happens legitimately mid-rebase.
 ```
 
-**Ordering is by `ev` (ULID), not `ts`.** ULIDs are wall-clock derived, so a dev with a fast clock wins LWW ties. Accepted for v1 (see §16). `actor` and `ts` are on every event precisely so "why did my priority flip back?" is answerable by reading the log.
+**Ordering is by `ev` (ULID), not `ts`, with one exception:** a snapshot applies at its `through`. ULIDs are wall-clock derived, so a dev with a fast clock wins LWW ties. Accepted for v1 (see §16). `actor` and `ts` are on every event precisely so "why did my priority flip back?" is answerable by reading the log.
 
-**Both files fold together.** `fold(todo.jsonl + done.jsonl)` is the full history. Most commands only need `todo.jsonl`.
+**todo + done + archive fold together.** `fold(todo.jsonl + done.jsonl + archive.jsonl)` is the full history. Most commands that show an item (`worklog show`, `list --all`) use all three. The roadmap folds `todo.jsonl + done.jsonl` only (the working set). Most write-path commands only need `todo.jsonl`.
 
 ---
 
@@ -341,9 +359,15 @@ Compaction is the only operation that rewrites a file, and therefore the only on
    compactor *does* owe: **prune from `done.jsonl` any item that is currently open**,
    or stale snapshots accumulate there forever. They're harmless — a later snapshot
    always outsorts them — but the file grows without bound.
-7. Verify: fold(new) == fold(old) for all items. Abort and leave the file untouched
+7. Verify: fold(todo+done+archive) after == before, for all items. Abort and leave every file untouched
    if not. Compaction that loses state is the worst failure mode in this system.
 8. Verify trailing newline. Verify every line parses.
+9. Evict closed snapshots from `done.jsonl` into `archive.jsonl`. Never delete.
+   Age is the last snapshot `ts` on that item (the close clock that survives compact).
+   Defaults: epic 730d / story 180d / task 90d / subtask 90d, then FIFO cap 1000 on
+   remaining `done.jsonl` closed items. Unparseable `ts` is not evicted. Currently-open
+   items are pruned from `archive.jsonl` the same way step 6 prunes `done.jsonl`.
+   `.work/config.yml` `retention:` may override the numbers; missing block uses the defaults.
 ```
 
 **Closing an item does not move a file at runtime.** `close` is just an event. The compactor is what physically relocates state into `done.jsonl`. This is deliberate: it means no runtime command ever writes two files, which removes the write-conflict from the parallel-subagent phase (§11).
@@ -362,6 +386,8 @@ Scheduled (nightly) or when `todo.jsonl` exceeds a line threshold (default 5000)
 # .gitattributes
 .work/todo.jsonl merge=union
 .work/done.jsonl merge=union
+.work/archive.jsonl merge=union
+.work/published.jsonl merge=union
 ```
 
 Union merge takes both sides of a conflict, always. No merge conflicts on the log, ever. Three consequences the design already absorbs:
@@ -372,7 +398,7 @@ Union merge takes both sides of a conflict, always. No merge conflicts on the lo
 | Duplicate lines appear | The fold dedupes by `ev`. |
 | **A missing trailing newline fuses two lines into one corrupt line** | Enforced by writer invariant + pre-commit hook. See below. |
 
-**Hosted-platform caveat (added 1.6):** GitHub — and most hosting platforms — do **not** run merge drivers server-side, not even the built-in `union`. The no-conflict guarantee above holds for *local* merges only; two PRs touching `.work/todo.jsonl` will conflict in the web UI even though a local merge sails through (issue #25, found merging PR #24). Mitigations, in order: keep PR branches rebased/merged-up locally before merging in the UI; and when the UI does report conflicts, recover locally — merge the base branch on the PR branch (union applies), `worklog roadmap-render`, union `published.json` by key, push, then merge the PR. Costs one paragraph here; saves the next person an afternoon.
+**Hosted-platform caveat (added 1.6):** GitHub — and most hosting platforms — do **not** run merge drivers server-side, not even the built-in `union`. The no-conflict guarantee above holds for *local* merges only; two PRs touching `.work/todo.jsonl` will conflict in the web UI even though a local merge sails through (issue #25, found merging PR #24). Mitigations, in order: keep PR branches rebased/merged-up locally before merging in the UI; and when the UI does report conflicts, recover locally — merge the base branch on the PR branch (union applies), `worklog roadmap-render`, the published.jsonl fold already unioned by key, push, then merge the PR. Costs one paragraph here; saves the next person an afternoon.
 
 ### 8.2 The trailing-newline invariant
 
@@ -417,7 +443,7 @@ Local items become tickets. The pull side ships too (§18 step 8): remote change
 
 ### 9.3 The `wiki-publish` skill
 
-- **Ledger** — `.work/published.json`, committed, because page identity is shared across the team; without it every republish creates duplicate pages. Entries map a stable logical key to `{source, title, url, rev, source_hash}` — `source` (the repo path) makes the publish set self-describing.
+- **Ledger** — `.work/published.jsonl`, committed, append-only, `merge=union`. Fold last-write-wins per logical key. Page identity is shared across the team; without it every republish creates duplicate pages. Folded entries map a stable logical key to `{source, title, url, rev, source_hash, render_hash}` — `source` (the repo path) makes the publish set self-describing. `worklog wiki-get` / `wiki-add` / `wiki-record` are the only readers/writers of the log; `worklog wiki-plan` is the dispatcher (frozen-guard on body `source_hash`, skip on `render_hash`).
 - **Default publish set** — the live roadmap, every plan in `docs/plans/`, every roadmap snapshot in `docs/roadmap/`, plus anything registered via `worklog wiki-add <file> --key K --title T`.
 - **Frozen rules** (§13's semantics applied at the edge) — plans, snapshots, and status reports publish once and are never re-published. The live roadmap is the exception: republish when `source_hash` changes; matching hash → skip.
 - **One-time init is surfaced to the human**, never silently worked around — e.g. a GitHub wiki's `.wiki.git` does not exist until someone clicks "Create the first page"; on a not-found failure, ask the human to do that once, then retry.
@@ -425,8 +451,9 @@ Local items become tickets. The pull side ships too (§18 step 8): remote change
 ### 9.4 What stays deterministic core
 
 - `worklog link` — the only writer of external identity into the log.
-- `worklog wiki-add` — registers a file in the ledger (`{source, title, url: null, rev: null, source_hash: null}`; the next publish fills the nulls).
-- The file formats — the `published.json` ledger shape above and `sync-state.json` (§10.3) — are fixed by this spec, whatever tooling the skill happens to drive.
+- `worklog wiki-add` / `wiki-record` / `wiki-get` — the only writers and reader of the ledger (`wiki-add` registers `{source, title, url: null, rev: null, source_hash: null}`; `wiki-record` fills the nulls after a successful push).
+- `worklog wiki-plan` — frozen-guard + render-hash skip. Reads `docs/.index/publish-manifest.json` and the folded ledger; prints `{publish, skip, frozen_violations}`. Exit 1 on frozen source_hash drift.
+- The file formats — the `published.jsonl` event envelope above and `sync-state.json` (§10.3) — are fixed by this spec, whatever tooling the skill happens to drive.
 
 The old §9.1 exit-code table is gone: there is no executable whose exit codes could be specified. What did *not* move: the sync semantics. §10's canonical hash, echo suppression, field directions, and conflict rules still govern — the skill is the *how*; §10 remains the *what*.
 
@@ -601,7 +628,7 @@ Folds `results/*.json` back into the log as events:
 {"ev":"...","actor":"sync","item":"01J8X0M2QQ","op":"link","set":{"external":{"system":"jira","key":"PROJ-412","url":"...","synced_at":"...","hash":"a3f1..."}}}
 ```
 
-Updates `.work/published.json` and `.work/sync-state.json`. Prints a summary: pushed, closed, conflicted, deferred.
+Updates `.work/published.jsonl` (via `wiki-record`) and `.work/sync-state.json`. Prints a summary: pushed, closed, conflicted, deferred.
 
 **Invariant: exactly one process appends to the log at a time within a single `worklog` invocation.** Concurrency across devs is handled by union merge, not by locking.
 
@@ -620,11 +647,12 @@ The shipped set:
 | `plan-next` | "what should we do next?" | Folds log. Filters open, unblocked (`depends_on` all closed), sorts by priority then epic order. Presents top N with rationale. **Read-only.** |
 | `ticket-sync` | "sync tickets"; a plan closes out | Push per §9.2 and pull per §10 — model work over the tracker's CLI/MCP; ingests via `worklog ingest`/`worklog conflict`. |
 | `wiki-publish` | "publish to the wiki"; after a roadmap snapshot | Publish per §9.3 — ledger-driven, frozen rules enforced. |
+| `status-report` | "status report"; standup; "what shipped this week" | Writes `docs/status/<date>-<kind>.md` from `worklog status --emit-facts`, freezes it, publishes if `worklog triggers status-report` lists wiki-publish. |
 | `classify` | flag-gated (`classifier.enabled: false` by default), fired from the existing Stop hook | **Propose-only.** Writes suggestions to gitignored `.work/suggestions.jsonl`, never the event log, never blocks on the user. Below `min_confidence` it must propose `kind:triage` plus an open question, never a confident kind. Promotion to a real `create` goes through `work-track`. See docs/plans/2026-07-18-work-taxonomy.md §6. |
 
 Skills that create items set the taxonomy fields (`level`/`kind`/`milestone`, §5.4): `work-track` on `add`, `plan-capture` on captured tasks (`kind:feature` by design — retag bugs after capture). The always-on path is the CLAUDE.md taxonomy block (plan §4); the classifier is the gated escape hatch for teams where work keeps escaping the log.
 
-Still specified, not yet shipped: `status-report` (§13.3) and `worklog-compact` (§7, CI only). `roadmap-render` shipped as a `worklog` subcommand rather than a skill — the callers above invoke it directly.
+`status-report` is shipped (§13.3). Compaction is a CI job (`worklog-compact`, §7), not a skill. `roadmap-render` shipped as a `worklog` subcommand rather than a skill — the callers above invoke it directly.
 
 ### Hooks, not hope
 
@@ -868,7 +896,7 @@ Violating any of these is a bug, not a tradeoff:
 3. **Do epics sync as remote epics, or only as labels?** Jira epics are a real type; GitHub Issues has no epic. `capabilities.types` covers it, but the roadmap grouping degrades on GitHub. Milestones as a fallback?
 4. ~~**Does the timecard need hours?**~~ **Closed in 1.4.** Narrative only — a sentence or two per day; no hours, no activity model. `include_hours` stays false and is now dead config. The original question, for the record: Spec'd `include_hours: false` — narrative only. If a timecard is ever going to back an invoice, hours are the whole point, and the log has no duration data: `in_progress` → `done` elapsed time counts overnight and weekends. Getting real hours means either a `worklog start/stop` (an activity model this spec doesn't have) or reading git commit timestamps as a proxy (rough, but free, and it's what actually happened). **Decide before building `timecard`** — it's the difference between a narrative feature and a time-tracking subsystem.
 5. **Multi-repo.** One roadmap across three repos is a real need and this spec has no answer. Probably a separate aggregator reading N logs. Note the timecard has the same problem, and worse: a consultant's week spans repos, so a per-repo timecard is the wrong unit.
-6. **Should `plan-capture` push immediately** (`push_on_capture: true`) or batch until the plan completes? Immediate = visible sooner (fishbowl), more churn in Jira.
+6. ~~**Should `plan-capture` push immediately** (`push_on_capture: true`) or batch until the plan completes?~~ **Closed.** `triggers.plan-capture` is the list. Default includes `ticket-sync` (immediate, fishbowl). Set the event to `[]` or drop `ticket-sync` to batch. The legacy `sync.push_on_capture: false` still drops `ticket-sync` when the event key is absent.
 7. **Does a superseded plan get unpublished from the wiki?** Leaning no — leave it with a banner linking to its successor. Deleting the record of a rejected approach defeats the purpose of keeping plans.
 
 ---
@@ -979,7 +1007,7 @@ Concurrent edits from two branches, zero conflicts, nothing lost — and the one
 7. ~~Push-only sync. Ship it. Live with it for two weeks.~~ **Done** — `ticket-sync` skill + `worklog link`, dogfooded against GitHub Issues.
 8. ~~Pull + echo suppression + conflicts.~~ **Done** — `worklog ingest` (deterministic `ev`, §10.2), `worklog conflict`, `worklog resolve <item> --field F --take local|remote` (§10.6).
 9. ~~Wiki adapter + publish.~~ **Done for github-wiki** — `wiki-publish` skill + `worklog wiki-add` + the `published.json` ledger; other wiki systems are config away, not code away.
-10. `status-report` — `daily` and `weekly` first; `timecard` only once open question 4 is settled. `plan-next`.
+10. ~~`status-report` — `daily` and `weekly` first; `timecard` only once open question 4 is settled. `plan-next`.~~ **Done.** Q4 closed: timecard is narrative only. `plan-next` ships as a skill.
 11. Typed adapter contract (§9.5) — dispatcher + fake adapter + generated adapters. **In progress on this branch** (`feature/typed-adapter-contract`).
 12. Work taxonomy — `type` → `level` + `kind` + `milestone` (§5.4), adapter mapping, flag-gated `classify` skill (§12). **In progress on this branch** (`feature/work-taxonomy`); plan: docs/plans/2026-07-18-work-taxonomy.md.
 

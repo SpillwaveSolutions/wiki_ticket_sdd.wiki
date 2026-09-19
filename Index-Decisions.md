@@ -15,11 +15,14 @@ _Why things are the way they are: ADRs (rules adopted) and plans (designs execut
 | [[ADR-0007-the-compaction-watermark-is-per-item]] The compaction watermark is per item | accepted | 2026-08-01 | — |
 | [[ADR-0008-document-provenance-depends-on-merge-com]] Document provenance depends on merge commits | accepted | 2026-08-03 | — |
 | [[ADR-0009-a-frozen-document-s-fabricated-citations]] A frozen document's fabricated citations are reported, never gated | accepted | 2026-08-13 | — |
+| [[ADR-0010-native-auto-merge-once-required-checks-e]] Native auto-merge once required checks exist | accepted | 2026-08-30 | — |
 
 ## Plans
 
 | Plan | Lifecycle | Truth | Date |
 |---|---|---|---|
+| [[Plan-review-v0-24-10-and-open-tickets]] Fix the v0.24.10 review findings and close #412 and #413 | active | current | 2026-09-19 |
+| [[Plan-retention]] Compaction archives old closed items; never deletes | accepted | current | 2026-08-30 |
 | [[Plan-doc-provenance-and-verification]] Git provenance on generated docs, and the verifier it enables | completed | current | 2026-08-03 |
 | [[Plan-trace-check-scope]] Scope the traceability gate to the claim it actually makes | completed | current | 2026-08-02 |
 | [[Plan-plan-banner-state]] A plan's banner should say which plan it is | completed | current | 2026-08-02 |
