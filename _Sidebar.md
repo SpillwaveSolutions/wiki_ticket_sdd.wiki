@@ -2,7 +2,6 @@
 
 - [[Roadmap]]
 - [[Design-Doc]] · [[Code-Walkthrough]]
-- Plan: [[Plan-review-v0-24-10-and-open-tickets]]
 - Plan: [[Plan-ticket-sync-and-init-detection]]
 - [[ADR-0001-event-log-fold-union-merge]]
 - [[ADR-0002-skill-based-edges-typed-contract]]
@@ -19,7 +18,7 @@
 ### History
 
 - [[Index-Releases]]
-- Latest snapshot: [[Roadmap-2026-09-19_v0.24.11-release]]
+- Latest snapshot: [[Roadmap-2026-09-19_v0.24.12-release]]
 - [[Index-Status]]
 - [[Index-Decisions]]
 

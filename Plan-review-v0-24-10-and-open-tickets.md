@@ -1,4 +1,4 @@
-> **Current** — plan in flight; plans are frozen once written, a changed design gets a new plan.
+> **Current** — completed plan; plans are frozen once written, a changed design gets a new plan.
 
 # Fix the v0.24.10 review findings and close #412 and #413
 
